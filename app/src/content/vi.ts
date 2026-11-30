@@ -206,7 +206,7 @@ export const vi: Copy = {
     legendLast: (k: number) => `phân bổ Nhiệm vụ ${k}`,
     explain: {
       meanDays: (t: number) =>
-        `Với mỗi làng, cộng ngày khám của các trạm trong vòng ${t} phút đường bộ (tối đa 5 ngày). Sau đó lấy bình quân theo số dân, nên làng đông dân có trọng số lớn hơn. Đơn vị ngày khám và mức trần 5 ngày là giả định của trò chơi.`,
+        `Với mỗi làng, cộng ngày khám của các trạm trong vòng ${t} phút đường bộ, không phân biệt thứ trong tuần. Trạm của xã bên cạnh cũng được tính, và tổng chỉ tính tối đa 5 ngày mỗi tuần, bằng số ngày làm việc trong tuần. Sau đó lấy bình quân theo số dân, nên làng đông dân có trọng số lớn hơn. Đơn vị ngày khám và mức trần 5 ngày là giả định của trò chơi.`,
       cov1: (t: number) => `Số người dân sống ở những làng có ít nhất 1 ngày khám mỗi tuần tới được trong ${t} phút đường bộ.`,
       cov3: (t: number) => `Số người dân sống ở những làng có ít nhất 3 ngày khám mỗi tuần tới được trong ${t} phút đường bộ.`,
       worst: 'Tính số ngày khám trung bình của từng xã, đây là xã có giá trị thấp nhất. Nếu bằng nhau, trò chơi chọn xã có nhiều người ngoài tầm hơn.',
@@ -240,6 +240,7 @@ export const vi: Copy = {
     zeroList: 'Danh sách làng',
     unreachable: (t: number) => `Không có trạm trong ${t} phút`,
     facility: (name: string, days: string) => `Trạm của xã này: ${name} · ${days}`,
+    neighbor: (t: number) => `Ngày khám của trạm ở xã bên cạnh trong vòng ${t} phút đường bộ tới được đây. Ranh giới xã không ảnh hưởng.`,
   },
 
   debrief: {
@@ -586,7 +587,23 @@ export const vi: Copy = {
   loadError: 'Chưa tải được dữ liệu. Bạn hãy tải lại trang.',
   crashed: 'Có lỗi khi vẽ màn hình. Bạn hãy tải lại trang.',
   mobile: {
-    body: 'Trò chơi này dành cho màn hình máy tính để bàn hoặc máy tính xách tay.',
+    body: 'Bạn có thể chơi trên máy tính xách tay, máy tính để bàn hoặc máy tính bảng xoay ngang.',
+    why: 'Trò chơi cần xem bản đồ 3D và 6 chỉ số trên cùng một màn hình, nên trên điện thoại chỉ hiển thị tình hình hiện nay.',
+    mapTitle: '10 ngày thực tế hiện nay tới được những đâu',
+    mapLabel: (zero: number, pop: string) => `Bản đồ nhìn từ trên của phân bổ thực tế hiện nay. Làng không có ngày khám đa khoa nào của trạm y tế xã trong vòng 15 phút đường bộ: ${zero}, với ${pop}.`,
+    fact: (zero: number, pop: string) => `Hiện nay, ${zero} làng với ${pop} không có ngày khám đa khoa nào của trạm y tế xã trong vòng 15 phút đường bộ.`,
+    factSmall: (date: string) => `Lịch khám ${date} · dữ liệu thật · 15 phút đường bộ là giá trị tính toán`,
+    stepsTitle: 'Trong trò chơi, bạn sẽ',
+    share: 'Gửi đường dẫn',
+    copy: 'Sao chép địa chỉ',
+    copied: 'Đã sao chép địa chỉ. Hãy mở trên máy tính xách tay hoặc máy tính để bàn.',
+    copyFailed: 'Chưa sao chép được. Bạn hãy chép lại địa chỉ bên dưới.',
+  },
+
+  rotate: {
+    title: 'Hãy chơi ở màn hình ngang',
+    body: 'Trò chơi được bố trí cho màn hình rộng. Hãy xoay ngang máy tính bảng hoặc mở rộng cửa sổ.',
+    dismiss: 'Xem như hiện tại',
   },
 
   dataPage: {
@@ -595,6 +612,7 @@ export const vi: Copy = {
     whatTitle: 'Trò chơi này làm gì và không làm gì',
     what: 'Đây là một mô phỏng giáo dục, đơn giản hóa từ dữ liệu thật của thành phố Gongju, Hàn Quốc. Bạn tự tay chia ngày khám để xem khi một dịch vụ công được chia ra, nơi nào được lợi và nơi nào chịu thiệt.',
     whatNot: 'Đây không phải là đánh giá công tác hành chính thực tế của Gongju, không phải công cụ khuyến nghị chính sách tối ưu, cũng không phải hệ thống ra quyết định về chính sách y tế.',
+    scope: 'Trò chơi chỉ dùng lịch khám đa khoa của 10 trạm y tế xã. Không bao gồm điểm y tế thôn bản, khám nha khoa và y học cổ truyền Hàn Quốc, hay dịch vụ y tế tại nhà.',
     sourcesTitle: 'Nguồn dữ liệu và ngày chốt số liệu',
     items: {
       population: 'Dân số từng làng; tỷ lệ người từ 65 tuổi trở lên theo xã',
@@ -623,7 +641,9 @@ export const vi: Copy = {
     method: [
       'Với mỗi làng (đơn vị “ri” pháp định), chúng tôi tính sẵn thời gian tiếp cận ngắn nhất bằng ô tô theo mạng lưới đường bộ, từ điểm đại diện của làng tới từng trạm trong 10 trạm. Không tính kẹt xe, đèn tín hiệu, đỗ xe và thời gian chờ.',
       'Điểm xuất phát là con đường thông thường gần điểm đại diện nhất mà xe có thể đi thẳng vào, không phải đường cao tốc, đường nhánh lên cao tốc, đường chỉ dành cho ô tô hay hầm. Sau khi xuất phát, tuyến đường có thể đi qua đường cao tốc.',
-      'Với mỗi làng, cộng số ngày khám mỗi tuần của các trạm nằm trong mốc thời gian (10, 15 hoặc 20 phút). Số ngày khám tới được một người dân chỉ tính tối đa 5 ngày mỗi tuần.',
+      'Với mỗi làng, cộng số ngày khám mỗi tuần của các trạm nằm trong mốc thời gian (10, 15 hoặc 20 phút). Trạm của xã bên cạnh cũng được tính nếu nằm trong mốc thời gian.',
+      'Ngày khám được cộng mà không chia theo thứ trong tuần. Hai trạm mở cùng một thứ vẫn tính là hai ngày. Vì vậy số ngày khám tới được một người dân chỉ tính tối đa 5 ngày mỗi tuần, bằng số ngày làm việc trong tuần.',
+      'Mốc thời gian là một đường ranh cứng. Với mốc 15 phút, làng cách 15,1 phút vẫn tính là không tới được. Đổi mốc sang 10 hoặc 20 phút để xem đường ranh làm kết quả thay đổi thế nào.',
       'Số ngày khám trung bình là trung bình giá trị của các làng, có tính trọng số theo số dân. Giá trị của từng xã cũng tính cùng cách, chỉ với các làng trong xã đó.',
       'Thời gian tiếp cận 90% dùng thời gian tiếp cận đường bộ từ điểm đại diện của làng tới trạm gần nhất có ít nhất một ngày khám. Mọi người trong một làng được tính cùng một thời gian. Xếp toàn bộ người dân theo thời gian từ ngắn đến dài (có tính số dân của từng làng), thời gian ở mốc 90% chính là giá trị này.',
       'Mục tiêu của mỗi nhiệm vụ là ngưỡng của nhóm 10% cao nhất trong mọi phân bổ có thể (15 ngày, 15 phút), làm tròn xuống tới 0,1 ngày hoặc 100 người. Vì vậy có thể hơn 10% số phân bổ vượt mục tiêu. Đây không phải con số do ai đó tự đặt ra.',
@@ -640,6 +660,7 @@ export const vi: Copy = {
       'Ánh sáng chạy dọc theo đường thể hiện sự thay đổi khả năng tiếp cận bằng đường bộ, không phải nhân viên y tế hay xe thật đang di chuyển.',
       'Ánh sáng tới các làng theo thứ tự thời gian tiếp cận đường bộ. Các con số tăng dần theo ánh sáng, nhưng phép tính đã xong ngay lúc bạn thao tác.',
       'Màu ruộng lúa, ruộng màu, rừng, cây và mái nhà là cảnh vật vẽ từ độ cao và độ dốc, không phải dữ liệu sử dụng đất.',
+      'Địa hình lấy từ dữ liệu độ cao thật. Chỉ có chiều cao được nâng lên 1,9 lần để dễ nhìn thấy đồi núi.',
       'Âm thanh chỉ là hiệu ứng hỗ trợ thao tác. Không bật âm thanh vẫn xem được mọi thông tin trên màn hình.',
     ],
     attributionTitle: 'Ghi nguồn dữ liệu',
@@ -662,7 +683,7 @@ export const LIMITS_VI: readonly string[] = [
   'Ngày khám là đơn vị của trò chơi. Đơn vị này không thể hiện toàn bộ dịch vụ y tế thực tế như chuyên khoa, nhân lực hay trang thiết bị.',
   'Toàn bộ người dân của một làng được coi như sống tại một điểm đại diện.',
   'Mô hình không có trung tâm y tế và bệnh viện ở khu trung tâm Gongju (các phường, dong), các phòng khám tư nhân, cũng như cơ sở y tế của các thành phố, huyện khác.',
-  'Số người từ 65 tuổi trở lên của từng làng là ước tính chia theo tỷ lệ của xã, nên không hiển thị trên màn hình.',
+  'Người từ 65 tuổi trở lên chỉ được hiển thị theo tỷ lệ của từng xã. Các chỉ số và nhiệm vụ không tính trọng số theo tuổi: mỗi người dân được tính như nhau.',
   'Vận hành thực tế còn có những ràng buộc về nhân lực, chuyên khoa và hành chính mà mô hình này không thể hiện.',
   'Mô hình không cho biết đặt ngày khám ở đâu thì có vận hành được trên thực tế hay không.',
   'Trong 15 ngày khám của các nhiệm vụ, có 5 ngày là giả định “nếu có thêm”. Điều đó không có nghĩa là thực tế phải tăng thêm 5 ngày.',
