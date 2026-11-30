@@ -100,9 +100,8 @@ describe('계산 설명과 한계 문장이 자료와 맞는다(설계안 6-32)'
     const line = LIMITS_KO[5]
     expect(line).not.toContain('추정')
     expect(line).toContain('읍·면')
-    // 원본 법정동 자료에 실제로 연령 칸이 있다
-    const mois = readFileSync(resolve(__dirname, '../../../pipeline/sources/mois/mois_stdg_age_population_20260831.csv'))
-    expect(mois.length).toBeGreaterThan(0)
+    // 법정동 자료의 리별 연령 칸은 파이프라인 대조(mois_check.py, verify)가 확인한다. 앱 테스트는 app/ 밖을 읽지 않는다
+    // (릴리스 빌드 deploy/build_release.sh는 app/만 꺼내 테스트한다).
   })
 
   it('states weekday-free summation, neighbors and the 5-day cap, matching the data rules', () => {
