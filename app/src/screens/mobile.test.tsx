@@ -37,6 +37,9 @@ describe('휴대폰 안내(설계안 6-32)', () => {
     expect(zero).toBe(62)
     expect(now15.zeroPop).toBe(15217)
     expect(document.body.textContent).toContain(copy.mobile.fact(zero, people(now15.zeroPop)))
+    // 의료서비스 전체가 아니라 보건지소 의과 진료일이라는 것을 문장 안에서 밝힌다(2026-11-30 사용자 요청)
+    expect(copy.mobile.fact(zero, '')).toContain('보건지소 의과 진료일')
+    expect(copy.mobile.mapLabel(zero, '')).toContain('보건지소 의과 진료일')
     expect(screen.getByRole('img', { name: copy.mobile.mapLabel(zero, people(now15.zeroPop)) })).toBeTruthy()
     // 미션 비교 화면이 아니므로 가장 불리한 읍·면 점선은 없다
     expect(document.querySelectorAll('.minimap-worst')).toHaveLength(0)
