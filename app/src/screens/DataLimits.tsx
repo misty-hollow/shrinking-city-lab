@@ -66,6 +66,7 @@ export function DataLimits({ manifest, onClose }: { manifest: Manifest; onClose(
         <h3>{copy.dataPage.whatTitle}</h3>
         <p>{copy.dataPage.what}</p>
         <p>{copy.dataPage.whatNot}</p>
+        <p>{copy.dataPage.scope}</p>
 
         <h3>{copy.dataPage.sourcesTitle}</h3>
         <table>

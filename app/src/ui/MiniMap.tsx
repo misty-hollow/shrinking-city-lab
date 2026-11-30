@@ -67,9 +67,11 @@ interface Props {
   label: string
   /** 무대와 같은 집 자리(없으면 마을마다 기호 하나) */
   world?: World | null
+  /** 가장 불리한 읍·면 점선(기본 켬). 휴대폰 안내의 지금 실제 지도는 미션 비교가 아니라서 끈다 */
+  showWorst?: boolean
 }
 
-export const MiniMap = memo(function MiniMap({ geometry, scenario, k, alloc, hillshade, label, world }: Props) {
+export const MiniMap = memo(function MiniMap({ geometry, scenario, k, alloc, hillshade, label, world, showWorst = true }: Props) {
   const id = useId().replace(/:/g, '')
   const sh = shapesOf(geometry)
   const X = (x: number) => (x - sh.minx) * S
@@ -106,7 +108,9 @@ export const MiniMap = memo(function MiniMap({ geometry, scenario, k, alloc, hil
         <path key={m} d={d} fill="none" stroke="#EFE6D4" strokeOpacity="0.3" strokeWidth="0.8" strokeDasharray="3 2.4" vectorEffect="non-scaling-stroke" />
       ))}
       <path d={sh.outer} fill="none" stroke="#EFE6D4" strokeOpacity="0.55" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-      <path d={emdPath[k.worstEmd]} fill="none" stroke="#E3ECF4" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" className="minimap-worst" />
+      {showWorst && (
+        <path d={emdPath[k.worstEmd]} fill="none" stroke="#E3ECF4" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" className="minimap-worst" />
+      )}
       {/* 빛 번짐 → 집 → 창의 빛 순서로 겹친다 */}
       <g className="minimap-halos">
         {villages.map(({ t, pts }, i) => (t === 2 ? pts.map(([x, y], q) => <circle key={`${i}-${q}`} cx={x} cy={y} r="5.2" fill={`url(#halo${id})`} />) : null))}

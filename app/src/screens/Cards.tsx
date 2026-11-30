@@ -7,7 +7,6 @@ import type { Manifest, Scenario } from '../data/types'
 import { allocDays, allocShort, dec, people, weekDaysPattern } from '../engine/format'
 import type { MissionId } from '../state/results'
 import { Badge } from '../ui/common'
-import { LangSwitch } from '../ui/LangSwitch'
 import { ArrowIcon } from '../ui/WorldHud'
 
 // --- S0 시작 -------------------------------------------------------------------------
@@ -295,24 +294,5 @@ export function BriefingCard({ mission, targetText, scheduleDate, reducedMotion,
         </button>
       </div>
     </section>
-  )
-}
-
-// --- <768 안내 ---------------------------------------------------------------------------
-
-export function MobileNotice({ lang, onLang, onData }: { lang: Lang; onLang(l: Lang): void; onData(): void }) {
-  return (
-    <main className="mobile">
-      <LangSwitch value={lang} onChange={onLang} />
-      <div className="small">
-        {copy.scenario} · {copy.subtitle}
-      </div>
-      <h1>{copy.start.headline}</h1>
-      <p>{copy.mobile.body}</p>
-      <p className="small">{copy.start.notPolicy}</p>
-      <button type="button" className="btn" onClick={onData}>
-        {copy.dataAndLimits}
-      </button>
-    </main>
   )
 }

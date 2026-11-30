@@ -2362,7 +2362,8 @@ input {
 .mobile {
   height: 100%;
   overflow: auto;
-  padding: 32px 20px;
+  /* 가로로 돌린 휴대폰에서도 글줄이 너무 길어지지 않게 가운데 약 600px 폭으로 */
+  padding: 32px max(20px, calc((100% - 600px) / 2));
   background: var(--frame);
 }
 
@@ -2374,6 +2375,120 @@ input {
 
 .mobile p {
   color: var(--text-2);
+}
+
+/* 휴대폰 안내(설계안 6-32): 위에서 아래로 한 줄기. 지도는 폭에 맞추고 높이는 viewBox 비율대로 */
+.mobile > * + * {
+  margin-top: 14px;
+}
+
+.mobile .mobile-h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-now {
+  margin-top: 22px;
+  padding: 14px;
+  border: 1px solid rgba(239, 230, 212, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.mobile .minimap {
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  /* 가로 화면에서는 높이를 묶는다(지도는 viewBox 비율로 가운데에 줄어든다) */
+  max-height: 70vh;
+  margin: 4px 0 10px;
+}
+
+.mobile .mobile-fact {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+.mobile .finale-legend {
+  margin-top: 10px;
+}
+
+.mobile-steps {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.mobile-steps li + li {
+  margin-top: 4px;
+}
+
+.mobile-play {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 210, 122, 0.08);
+  border: 1px solid rgba(255, 210, 122, 0.22);
+}
+
+.mobile .mobile-body {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mobile-send .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.mobile .mobile-url {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: var(--text);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.mobile-send [role='status']:empty {
+  display: none;
+}
+
+/* 세로로 세운 태블릿 안내(게임은 뒤에서 그대로) */
+.rotate-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(10, 13, 17, 0.82);
+}
+
+.rotate-card {
+  max-width: 440px;
+  padding: 24px;
+  border-radius: 16px;
+}
+
+.rotate-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+.rotate-card p {
+  margin: 0 0 18px;
+  line-height: 1.55;
+  word-break: keep-all;
 }
 
 /* --- 좁은 폭 ---------------------------------------------------------------------------- */

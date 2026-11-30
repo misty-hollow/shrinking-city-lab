@@ -212,7 +212,7 @@ export const en: Copy = {
     legendLast: (k: number) => `Mission ${k} allocation`,
     explain: {
       meanDays: (t: number) =>
-        `For each village, add up the clinic days of clinics within ${t} min by road (up to 5). Then average over residents, so larger villages count for more. The clinic-day unit and the 5-day cap are game assumptions.`,
+        `For each village, add up the clinic days of clinics within ${t} min by road, without checking weekdays. Clinics in neighboring districts count too, and the total stops at 5 a week, the number of weekdays. Then average over residents, so larger villages count for more. The clinic-day unit and the 5-day cap are game assumptions.`,
       cov1: (t: number) => `Residents in villages reached by at least 1 clinic day a week within ${t} min by road.`,
       cov3: (t: number) => `Residents in villages reached by at least 3 clinic days a week within ${t} min by road.`,
       worst: 'The district with the lowest average clinic days. If two tie, the one with more residents not reached is shown.',
@@ -246,6 +246,7 @@ export const en: Copy = {
     zeroList: 'Villages',
     unreachable: (t: number) => `No clinic within ${t} min`,
     facility: (name: string, days: string) => `This district’s clinic: ${name} · ${days}`,
+    neighbor: (t: number) => `Clinic days from neighboring districts’ clinics within ${t} min by road reach here. District borders don’t matter.`,
   },
 
   debrief: {
@@ -592,7 +593,23 @@ export const en: Copy = {
   loadError: 'The data didn’t load. Please refresh the page.',
   crashed: 'Something went wrong while drawing the screen. Please refresh the page.',
   mobile: {
-    body: 'This game is played on a desktop or laptop screen.',
+    body: 'You can play on a laptop or desktop, or on a tablet turned sideways.',
+    why: 'You need to see the 3D map and six metrics on one screen, so on a phone we only show how things are today.',
+    mapTitle: 'Where today’s real 10 days reach',
+    mapLabel: (zero: number, pop: string) => `Top-down map of today’s real allocation. Villages not reached within 15 min by road: ${zero}, with ${pop}.`,
+    fact: (zero: number, pop: string) => `Today, ${zero} villages with ${pop} get no clinic day within 15 min by road.`,
+    factSmall: (date: string) => `Clinic schedule ${date} · real data · 15 min by road is calculated`,
+    stepsTitle: 'What you do in the game',
+    share: 'Send link',
+    copy: 'Copy address',
+    copied: 'Address copied. Open it on a laptop or desktop.',
+    copyFailed: 'Couldn’t copy. Please type the address below.',
+  },
+
+  rotate: {
+    title: 'Please play in landscape',
+    body: 'This game is laid out for a wide screen. Turn your tablet sideways or make the window wider.',
+    dismiss: 'View as is',
   },
 
   dataPage: {
@@ -601,6 +618,7 @@ export const en: Copy = {
     whatTitle: 'What this game does and doesn’t do',
     what: 'An educational simulation that simplifies real data from Gongju, South Korea. By sharing clinic days yourself, you explore which areas gain and which lose when a public service is divided up.',
     whatNot: 'It is not an evaluation of Gongju’s actual administration, a tool that recommends an optimal policy, or a system for making health policy decisions.',
+    scope: 'It covers only the general medical clinic schedules of the 10 rural public health branch clinics. Primary health posts, dental and Korean medicine care, and home-visit health services are not included.',
     sourcesTitle: 'Data sources and reference dates',
     items: {
       population: 'Village population; district residents 65+',
@@ -629,7 +647,9 @@ export const en: Copy = {
     method: [
       'For each village (a legal “ri”), we calculated in advance the shortest car access time over the road network from its representative point (the village’s mapped location) to each of the 10 clinics. Traffic, lights, parking and waiting are not included.',
       'Each route starts from the nearest ordinary road you can drive onto directly from the village’s representative point: never an expressway, ramp, car-only road or tunnel. After that, the route may use expressways.',
-      'For each village, we add up the weekly clinic days of the clinics within the cutoff (10, 15 or 20 min). Clinic days reaching one resident are capped at 5 a week.',
+      'For each village, we add up the weekly clinic days of the clinics within the cutoff (10, 15 or 20 min). Clinics in neighboring districts count too if they are within the cutoff.',
+      'Clinic days are added without splitting them by weekday. If two clinics open on the same weekday, that counts as two days. So clinic days reaching one resident are capped at 5 a week, the number of weekdays.',
+      'The cutoff is a hard line. With 15 min, a village 15.1 min away counts as not reached. Switch the cutoff to 10 or 20 min to see how the line changes the results.',
       'Average clinic days is the average of village values, weighted by the number of residents. District values use the same method on the villages in that district.',
       '90% access time uses the road access time from each village’s representative point to the nearest clinic with at least one clinic day. Everyone in a village gets the same time. Line residents up from shortest to longest: the time at the 90% mark is the value.',
       'Each mission goal is the top-10% cutoff among all possible allocations (15 days, 15 min), rounded down to 0.1 days or 100 residents. So more than 10% of allocations can pass it. No one chose these numbers by hand.',
@@ -646,6 +666,7 @@ export const en: Copy = {
       'Light flowing along the roads shows changes in road access. It isn’t real medical staff or vehicles moving.',
       'Light reaches villages in order of road access time. The numbers climb with the light, but the calculation is finished the moment you act.',
       'Rice paddies, fields, forests, trees and roof colors are scenery drawn from elevation and slope. They aren’t land-use data.',
+      'The terrain comes from real elevation data. Only the height is raised 1.9 times so the hills are easier to see.',
       'Sounds are effects that support what you do. Everything can be read on screen without sound.',
     ],
     attributionTitle: 'Data attribution',
@@ -668,7 +689,7 @@ export const LIMITS_EN: readonly string[] = [
   'A clinic day is a game unit. It does not represent the full range of real medical services, such as specialties, staff or equipment.',
   'Everyone in a village is treated as if they live at one representative point.',
   'Health centers and hospitals in Gongju’s city center (dong areas), private clinics, and facilities in other cities and counties are not in the model.',
-  'Village-level counts of residents 65+ are only estimates from district ratios, so they are not shown on screen.',
+  'Residents 65+ are shown only as district shares. Metrics and missions don’t weight by age: every resident counts the same.',
   'Real operations face staffing, specialty and administrative constraints that this model does not capture.',
   'This model does not say whether clinic days could actually be run wherever you place them.',
   'Of the 15 clinic days in the missions, 5 are a “what if more were available” assumption. It does not mean 5 days should actually be added.',

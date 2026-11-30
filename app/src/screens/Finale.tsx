@@ -247,7 +247,8 @@ function AllocStrip({ scenario, alloc }: { scenario: Scenario; alloc: readonly n
   )
 }
 
-function FinaleLegend() {
+/** 작은 지도 읽는 법. 휴대폰 안내(screens/Mobile.tsx)도 같은 기호로 쓴다(가장 불리한 읍·면 줄은 뺀다). */
+export function FinaleLegend({ worst = true }: { worst?: boolean } = {}) {
   return (
     <ul className="finale-legend" aria-label={copy.legend.title}>
       <li>
@@ -275,12 +276,14 @@ function FinaleLegend() {
         <ClinicGlyph days={3} size={18} />
         {copy.legend.tower}
       </li>
-      <li>
-        <svg className="swatch" viewBox="0 0 18 18" aria-hidden="true">
-          <path d="M1 9 H17" stroke="#E3ECF4" strokeWidth="2.4" strokeDasharray="4 3" />
-        </svg>
-        {copy.kpi.worst}
-      </li>
+      {worst && (
+        <li>
+          <svg className="swatch" viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M1 9 H17" stroke="#E3ECF4" strokeWidth="2.4" strokeDasharray="4 3" />
+          </svg>
+          {copy.kpi.worst}
+        </li>
+      )}
     </ul>
   )
 }

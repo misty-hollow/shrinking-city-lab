@@ -606,6 +606,8 @@ export function RegionCard(p: RegionCardProps) {
       </div>
       <div className="num region-days">{copy.region.days(weekDays(p.k.emdDays[p.m]))}</div>
       {fj >= 0 && <div className="small">{copy.region.facility(p.scenario.facilities[fj].name, p.alloc[fj] <= 0 ? copy.facility.closed : allocDays(p.alloc[fj]))}</div>}
+      {/* 자기 읍·면 지소는 닫혔는데 평균이 0보다 크면: 이웃 읍·면 지소가 닿는다(계산은 읍·면 경계를 보지 않는다, 4-5) */}
+      {fj >= 0 && p.alloc[fj] <= 0 && p.k.emdDays[p.m] > 0 && <div className="small region-neighbor">{copy.region.neighbor(p.t)}</div>}
       {/* 규모와 비율을 먼저, 마을 목록은 접는다. 배분으로 바꿀 수 없는 마을(기준 안에 지소 없음)은 수만 따로 */}
       <div className="block-title region-zero-title">{copy.region.zeroTitle}</div>
       {zero.length === 0 ? (

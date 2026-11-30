@@ -11,7 +11,8 @@ import { remaining } from './engine/allocation'
 import { lostVillages, overlapCategories } from './engine/compare'
 import { allocDays, dayCount, days1, missionDays, people, weekDays } from './engine/format'
 import { type Kpis, type Threshold, buildModel, computeKpis, emdShareAtLeast } from './engine/kpi'
-import { BRIEF_EMBER_MS, BRIEF_STEP_MS, BRIEF_WAIT_MS, BriefingCard, IntroCard, MobileNotice, StartCard, TutorialCard } from './screens/Cards'
+import { BRIEF_EMBER_MS, BRIEF_STEP_MS, BRIEF_WAIT_MS, BriefingCard, IntroCard, StartCard, TutorialCard } from './screens/Cards'
+import { MobileNotice, RotateNotice } from './screens/Mobile'
 import { DataLimits } from './screens/DataLimits'
 import { DebriefPanel } from './screens/Debrief'
 import { FINALE_T, FinaleBoard, FinalePanel } from './screens/Finale'
@@ -66,6 +67,8 @@ const POP_MS = 1900
 const APPRECIATE_MS = 4200
 /** 좁은 화면 규칙(styles의 max-width: 1099px와 같은 경계) */
 const NARROW_MAX = 1100
+/** 이보다 낮은 화면(가로로 돌린 휴대폰)은 휴대폰 안내를 보인다 */
+const PHONE_MAX_H = 500
 
 function useWindowSize(): { w: number; h: number } {
   const [s, setS] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
@@ -75,6 +78,19 @@ function useWindowSize(): { w: number; h: number } {
     return () => window.removeEventListener('resize', on)
   }, [])
   return s
+}
+
+/** 터치가 주 입력인 기기(휴대폰·태블릿). 데스크톱을 크게 확대해 낮아진 창은 여기에 들지 않는다 */
+function useCoarsePointer(): boolean {
+  const q = '(pointer: coarse)'
+  const [c, setC] = useState(() => window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q)
+    const on = () => setC(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return c
 }
 
 function useReducedMotion(): boolean {
@@ -114,10 +130,15 @@ export function App() {
       .catch(() => setError(true))
   }, [])
   const shown = useMemo(() => (data ? localizeData(data, lang) : null), [data, lang])
-  if (width < 768) {
+  // 세로로 세운 태블릿·좁고 긴 창 안내(닫으면 이 접속 동안 다시 띄우지 않는다)
+  const [rotateDismissed, setRotateDismissed] = useState(false)
+  const coarse = useCoarsePointer()
+  // 휴대폰: 폭 768 미만, 또는 가로로 돌린 휴대폰(터치 기기에서 높이 500 미만 — 지표 판과 무대가 한 화면에 들어가지 않는다).
+  // 데스크톱 창을 크게 확대해 낮아진 경우는 진행 중인 판을 지우지 않도록 넣지 않는다. 설계안 5-10 · 6-32
+  if (width < 768 || (coarse && height < PHONE_MAX_H)) {
     return (
       <>
-        <MobileNotice lang={lang} onLang={changeLang} onData={() => setDataOpenMobile(true)} />
+        <MobileNotice lang={lang} onLang={changeLang} onData={() => setDataOpenMobile(true)} data={shown} />
         {dataOpenMobile && shown && <DataLimits manifest={shown.manifest} onClose={() => setDataOpenMobile(false)} />}
       </>
     )
@@ -137,6 +158,7 @@ export function App() {
   return (
     <CrashBoundary>
       <Game key={lang} data={shown} width={width} height={height} lang={lang} onLang={changeLang} focusLang={langFocus.current} resume={resume} />
+      {height > width && width < NARROW_MAX && !rotateDismissed && <RotateNotice onDismiss={() => setRotateDismissed(true)} />}
     </CrashBoundary>
   )
 }
