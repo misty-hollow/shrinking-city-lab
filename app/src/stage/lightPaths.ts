@@ -148,6 +148,7 @@ interface Pulse {
   t0: number
   /** +1 전에 이미 운영 중이었나 / −1 뒤에도 운영 중인가 */
   keep: boolean
+  mode: 'spread' | 'retract' | 'threshold'
 }
 
 interface ClinicPath {
@@ -162,6 +163,8 @@ export class LightPaths {
   readonly group = new THREE.Group()
   private readonly paths: (ClinicPath | null)[]
   private focus: number | null = null
+  private dragOrigin: number | null = null
+  private dragTarget: number | null = null
   private T = 15
   private alloc: readonly number[] = []
   private villageMeshes: THREE.Mesh[] = []
@@ -226,17 +229,35 @@ export class LightPaths {
     this.focus = j
   }
 
+  /** 지소→지소 드래그 중: 출발 지소(산호 점선)와 도착 지소(따뜻한 빛) 경로를 동시에 보여 준다 */
+  setDragFocus(origin: number | null, target: number | null): void {
+    this.dragOrigin = origin
+    this.dragTarget = target
+  }
+
   pulse(plan: LightPlan, t0: number, before: readonly number[], after: readonly number[]): void {
+    if (plan.kind === 'move' && plan.fromJ !== undefined && plan.fromJ !== null && plan.j !== null) {
+      const pf = this.ensure(plan.fromJ)
+      pf.pulse = { plan, t0, keep: after[plan.fromJ] > 0, mode: 'retract' }
+      const pt = this.ensure(plan.j)
+      pt.pulse = { plan, t0, keep: before[plan.j] > 0, mode: 'spread' }
+      return
+    }
     for (const j of plan.clinics) {
       const p = this.ensure(j)
+      const mode: Pulse['mode'] = plan.kind === 'threshold' ? 'threshold' : plan.dir > 0 ? 'spread' : 'retract'
       const keep = plan.kind === 'op' ? (plan.dir > 0 ? before[j] > 0 : after[j] > 0) : false
-      p.pulse = { plan, t0, keep }
+      p.pulse = { plan, t0, keep, mode }
     }
   }
 
-  /** 마을 hover: 운영 중 지소로 가는 길은 빛, 미운영 지소로 가는 길은 흐린 점선. */
-  setVillage(i: number | null, lit: number[], unlit: number[], now: number): void {
-    const key = i === null ? '' : `${i}|${lit.join(',')}|${unlit.join(',')}|${this.T}`
+  /**
+   * 마을 hover/선택: 운영 중 지소로 가는 길은 빛, 미운영 지소로 가는 길은 흐린 점선.
+   * 기준 T 안에 지소가 하나도 없는 마을이면 가장 가까운 지소(20분 이내)까지 T 안은 은빛 실선, T 초과 구간은 산호 점선으로 보여 준다.
+   */
+  setVillage(i: number | null, lit: number[], unlit: number[], now: number, excess: { j: number; minutes: number } | null = null): void {
+    const exKey = excess ? `${excess.j}:${excess.minutes.toFixed(1)}` : ''
+    const key = i === null ? '' : `${i}|${lit.join(',')}|${unlit.join(',')}|${exKey}|${this.T}`
     if (key === this.villageKey) return
     this.villageKey = key
     for (const m of this.villageMeshes) {
@@ -254,7 +275,7 @@ export class LightPaths {
       mat.uniforms.uDash.value = dash ? 1 : 0
       if (dash) (mat.uniforms.uColor.value as THREE.Color).set('#C9D3DA')
       mat.uniforms.uFront.value = this.T
-      mat.uniforms.uBehind.value = dash ? 0.5 : 0.62
+      mat.uniforms.uBehind.value = dash ? 0.52 : 0.68
       mesh.renderOrder = 4
       mesh.frustumCulled = false
       this.villageMeshes.push(mesh)
@@ -262,6 +283,35 @@ export class LightPaths {
     }
     mk(lit, false)
     mk(unlit, true)
+    if (excess && excess.minutes <= 20) {
+      const branches = villageTree(i, [excess.j], this.pairs, this.minutesOf, 20)
+      if (branches.length > 0) {
+        // 0..T분: 기준 안 도로 구간(차분한 은빛)
+        const matIn = pathMaterial()
+        const meshIn = new THREE.Mesh(ribbon(this.hm, branches, this.inside), matIn)
+        ;(matIn.uniforms.uColor.value as THREE.Color).set('#C8D4E0')
+        matIn.uniforms.uFront.value = this.T
+        matIn.uniforms.uBehind.value = 0.56
+        matIn.uniforms.uAhead.value = 0
+        matIn.uniforms.uDash.value = 0
+        meshIn.renderOrder = 4
+        meshIn.frustumCulled = false
+        this.villageMeshes.push(meshIn)
+        this.group.add(meshIn)
+        // T..실제분: 기준 초과 구간(산호빛 점선)
+        const matOver = pathMaterial()
+        const meshOver = new THREE.Mesh(ribbon(this.hm, branches, this.inside), matOver)
+        ;(matOver.uniforms.uColor.value as THREE.Color).set(PALETTE.excessRoute)
+        matOver.uniforms.uFront.value = this.T
+        matOver.uniforms.uBehind.value = 0
+        matOver.uniforms.uAhead.value = 0.92
+        matOver.uniforms.uDash.value = 1
+        meshOver.renderOrder = 5
+        meshOver.frustumCulled = false
+        this.villageMeshes.push(meshOver)
+        this.group.add(meshOver)
+      }
+    }
   }
 
   update(now: number, reduced: boolean, dt: number): boolean {
@@ -270,36 +320,41 @@ export class LightPaths {
     for (const m of this.villageMeshes) (m.material as THREE.ShaderMaterial).uniforms.uAlpha.value = reduced ? 1 : vk
     if (vk < 1 && this.villageMeshes.length > 0 && !reduced) animating = true
     for (let j = 0; j < this.paths.length; j++) {
-      const want = this.focus === j ? 1 : 0
+      const isDragOrigin = this.dragOrigin === j
+      const isDragTarget = this.dragTarget === j
+      const want = this.focus === j || isDragOrigin || isDragTarget ? 1 : 0
       const p = this.paths[j] ?? (want > 0 ? this.ensure(j) : null)
       if (!p) continue
       if (p.steady !== want) {
-        const rate = want > p.steady ? dt / 0.22 : dt / 0.3
+        const rate = want > p.steady ? dt / 0.2 : dt / 0.28
         p.steady = reduced ? want : want > p.steady ? Math.min(want, p.steady + rate) : Math.max(want, p.steady - rate)
         animating = true
       }
       const operating = (this.alloc[j] ?? 0) > 0
       const u = p.mat.uniforms
-      // 궁금할 때: 운영 중이면 은은한 빛, 미운영이면 흐린 점선
+      // 궁금할 때: 운영 중이면 은은한 빛, 미운영이면 흐린 점선. 드래그 출발 지소는 산호 점선, 도착 지소는 따뜻한 빛
       let front = this.T
-      let behind = p.steady * (operating ? 0.42 : 0.34)
+      let behind = p.steady * (isDragTarget ? 0.56 : isDragOrigin ? 0.42 : operating ? 0.46 : 0.36)
       let ahead = 0
       let head = 0
       let dark = 0
-      let dash = operating ? 0 : 1
+      let dash = isDragTarget ? 0 : isDragOrigin ? 1 : operating ? 0 : 1
+      let colorHex: string = isDragOrigin ? PALETTE.markLoss : dash > 0.5 ? '#C9D3DA' : PALETTE.glow
       if (p.pulse) {
-        const { plan, t0, keep } = p.pulse
+        const { plan, t0, keep, mode } = p.pulse
         const e = now - t0
         if (reduced || e > plan.endMs + AFTER_MS) p.pulse = null
         else {
           animating = true
-          const fr = frontAt(plan, e)
+          const fSpec = mode === 'retract' && plan.frontRetract ? plan.frontRetract : plan.front
+          const fk = fSpec.durMs <= 0 ? 1 : Math.min(1, Math.max(0, (e - fSpec.startMs) / fSpec.durMs))
+          const fr = fSpec.durMs <= 0 ? fSpec.to : fSpec.from + (fSpec.to - fSpec.from) * fk
           const after = e > plan.endMs ? Math.min(1, (e - plan.endMs) / AFTER_MS) : 0
           const k = 1 - after
           dash = 0
-          if (plan.kind === 'op' && plan.dir > 0) {
-            if (e < plan.front.startMs) {
-              // 불씨가 아직 날아가는 중: 전에 운영하던 지소면 지금의 빛, 새로 여는 지소면 아직 어둡다
+          colorHex = PALETTE.glow
+          if (mode === 'spread') {
+            if (e < fSpec.startMs) {
               front = this.T
               behind = keep ? behind : 0
               ahead = 0
@@ -309,7 +364,7 @@ export class LightPaths {
               ahead = keep ? 0.42 * k : 0
               head = k
             }
-          } else if (plan.kind === 'op') {
+          } else if (mode === 'retract') {
             front = fr
             if (keep) {
               behind = Math.max(behind, 0.75 * k)
@@ -320,7 +375,7 @@ export class LightPaths {
               ahead = 0
             }
           } else {
-            front = fr
+            front = frontAt(plan, e)
             behind = Math.max(behind, 0.85 * k)
             head = plan.dir > 0 ? 0.8 * k : 0
           }
@@ -332,7 +387,7 @@ export class LightPaths {
       u.uHead.value = head
       u.uDark.value = dark
       u.uDash.value = dash
-      ;(u.uColor.value as THREE.Color).set(dash > 0.5 ? '#C9D3DA' : PALETTE.glow)
+      ;(u.uColor.value as THREE.Color).set(colorHex)
       p.mesh.visible = behind > 0.002 || ahead > 0.002 || head > 0.002
     }
     return animating

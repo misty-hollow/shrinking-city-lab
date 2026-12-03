@@ -241,9 +241,9 @@ export function bakeTerrain(hm: Heightmap, geo: Geometry, world: World, u: Scene
       const k = r * cols + c
       const o = ((rows - 1 - r) * cols + c) * 4
       const L = used[k] ? [light[k * 3], light[k * 3 + 1], light[k * 3 + 2]] : [0.8, 0.8, 0.8]
-      img.data[o] = toS(L[0] * 0.85)
-      img.data[o + 1] = toS(L[1] * 0.85)
-      img.data[o + 2] = toS(L[2] * 0.85)
+      img.data[o] = toS(L[0] * 1.15)
+      img.data[o + 1] = toS(L[1] * 1.15)
+      img.data[o + 2] = toS(L[2] * 1.15)
       img.data[o + 3] = 255
     }
     lctx.putImageData(img, 0, 0)
@@ -542,14 +542,14 @@ function buildLandTexture(hm: Heightmap, geo: Geometry, world: World, maxAnisotr
     ctx.stroke()
   }
   ctx.setLineDash([])
-  // 6) 공주 시내: 차분한 회색 종이(지형 결을 덮어 평평하게, 테두리는 흐리게)
+  // 6) 공주 시내: 차분한 해질녘 회색 돌빛(지형 결을 덮어 평평하게, 불빛과 다투지 않게)
   ctx.save()
   ctx.beginPath()
   for (const p of geo.city_core.polygons) poly(p)
-  ctx.fillStyle = 'rgba(196,190,178,0.72)'
+  ctx.fillStyle = 'rgba(116,120,130,0.74)'
   ctx.fill('evenodd')
-  ctx.strokeStyle = 'rgba(244,239,230,0.35)'
-  ctx.lineWidth = 2.2
+  ctx.strokeStyle = 'rgba(196,204,220,0.28)'
+  ctx.lineWidth = 2.0
   ctx.stroke()
   ctx.restore()
 

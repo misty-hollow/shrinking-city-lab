@@ -8,10 +8,16 @@ import type { Heightmap } from './terrain'
 import type { World } from './world'
 
 export interface StageHandle {
-  preset(name: 'overview' | 'north' | 'top'): void
+  preset(name: 'overview' | 'north' | 'top', instant?: boolean): void
   focusEmd(m: number): void
   /** 지소 j 등칸 k의 화면 좌표(불씨 비행). 무대가 없거나 보이지 않으면 null */
   chamberScreen(j: number, k: number): { x: number; y: number } | null
+  /** 지소 j 탑 꼭대기 화면 좌표 */
+  clinicScreen(j: number): { x: number; y: number } | null
+  /** 화면 좌표에서 가장 가까운 지소(드래그 놓기 판정) */
+  clinicAtScreen(clientX: number, clientY: number, radiusPx?: number): number | null
+  /** 마을 i의 화면 좌표 */
+  villageScreen(i: number): { x: number; y: number } | null
   /** 소리의 좌우(−1..1) */
   villagePan(i: number): number
   clinicPan(j: number): number
@@ -115,9 +121,12 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage(props, ref) {
   }, [props.layoutKey, props.insets.left, props.insets.right, props.insets.top, props.insets.bottom])
 
   useImperativeHandle(ref, () => ({
-    preset: (name) => ctl.current?.preset(name),
+    preset: (name, instant) => ctl.current?.preset(name, instant),
     focusEmd: (m) => ctl.current?.focusEmd(m),
     chamberScreen: (j, k) => ctl.current?.chamberScreen(j, k) ?? null,
+    clinicScreen: (j) => ctl.current?.clinicScreen(j) ?? null,
+    clinicAtScreen: (x, y, rad) => ctl.current?.clinicAtScreen(x, y, rad) ?? null,
+    villageScreen: (i) => ctl.current?.villageScreen(i) ?? null,
     villagePan: (i) => ctl.current?.villagePan(i) ?? 0,
     clinicPan: (j) => ctl.current?.clinicPan(j) ?? 0,
     landImage: (w) => ctl.current?.landImage(w) ?? null,

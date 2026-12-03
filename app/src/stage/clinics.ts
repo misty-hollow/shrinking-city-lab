@@ -18,11 +18,11 @@ import type { Heightmap } from './terrain'
 import type { ClinicSite } from './world'
 
 export const CHAMBERS = 5
-const CH = 0.105
-const GAP = 0.024
-const MAST_BASE = 0.05
-const MAST_W = 0.1
-const PAD = { w: 0.74, d: 0.52, t: 0.03 }
+const CH = 0.172
+const GAP = 0.034
+const MAST_BASE = 0.06
+const MAST_W = 0.19
+const PAD = { w: 0.78, d: 0.56, t: 0.032 }
 const SQUASH_MS = 200
 const LIGHT_MS = 160
 
@@ -130,13 +130,17 @@ export class ClinicLayer {
   private readonly aCh: THREE.InstancedBufferAttribute
   private readonly glow: ReturnType<typeof makeGlowMesh>
   private readonly frames: LineSegments2[] = []
+  private readonly dragFrames: LineSegments2[] = []
   private readonly anim: ClinicAnim[]
   private readonly padY: number[] = []
   private readonly rotQ: THREE.Quaternion[] = []
   private selected: number | null = null
   private hover: number | null = null
+  private dragOrigin: number | null = null
+  private dragTarget: number | null = null
   private dirty = true
   readonly frameMat: LineMaterial
+  readonly dragFrameMat: LineMaterial
 
   constructor(
     sites: ClinicSite[],
@@ -162,8 +166,9 @@ export class ClinicLayer {
     this.ghosts.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.ghosts.frustumCulled = false
     this.ghosts.renderOrder = 4
-    this.glow = makeGlowMesh(n * CHAMBERS, makeGlowMaterial(gu, PALETTE.glow, 0.14, 2.5, 13))
-    this.frameMat = new LineMaterial({ color: new THREE.Color(PALETTE.select).getHex(), linewidth: 2.6, transparent: true, opacity: 0.95, worldUnits: false })
+    this.glow = makeGlowMesh(n * CHAMBERS, makeGlowMaterial(gu, PALETTE.glow, 0.16, 3.0, 16))
+    this.frameMat = new LineMaterial({ color: new THREE.Color(PALETTE.select).getHex(), linewidth: 2.8, transparent: true, opacity: 0.95, worldUnits: false })
+    this.dragFrameMat = new LineMaterial({ color: new THREE.Color(PALETTE.chamberOn).getHex(), linewidth: 3.6, transparent: true, opacity: 0.98, worldUnits: false })
     const mastMat = makeLitMaterial(u, { vertAlbedo: true, vertShadow: true })
     const Yax = new THREE.Vector3(0, 1, 0)
     sites.forEach((s, j) => {
@@ -193,26 +198,26 @@ export class ClinicLayer {
         statics.push(place(p))
         for (let k = 0; k < p.getAttribute('position').count; k++) shadows.push(sh)
       }
-      // 탑: 발치를 원점으로 둔 메시(솟아오르기용으로 y 배율만 바꾼다)
+      // 탑: 발치를 원점으로 둔 메시(솟아오르기용으로 y 배율만 바꾼다). v2에서는 전체 시점에서도 5칸이 또렷이 읽히는 등불 탑
       const mx = s.mastX
       const my = s.mastY
       const my0 = this.padY[j]
       const H = MAST_BASE + CHAMBERS * (CH + GAP)
       const mparts: THREE.BufferGeometry[] = [
-        colored(box(0.15, MAST_BASE, 0.15, 0, 0, 0), PALETTE.mastFrame, 1.25),
+        colored(box(0.27, MAST_BASE, 0.27, 0, 0, 0), PALETTE.mastFrame, 1.25),
       ]
-      const post = 0.016
+      const post = 0.024
       for (const [px, pz] of [
         [-1, -1],
         [1, -1],
         [1, 1],
         [-1, 1],
       ])
-        mparts.push(colored(box(post, H - MAST_BASE + 0.01, post, (px * (MAST_W + post)) / 2, MAST_BASE, (pz * (MAST_W + post)) / 2), PALETTE.mastFrame))
+        mparts.push(colored(box(post, H - MAST_BASE + 0.014, post, (px * (MAST_W + post)) / 2, MAST_BASE, (pz * (MAST_W + post)) / 2), PALETTE.mastFrame))
       for (let k = 0; k <= CHAMBERS; k++)
-        mparts.push(colored(box(MAST_W + 0.03, GAP * 0.8, MAST_W + 0.03, 0, MAST_BASE + k * (CH + GAP) - GAP * 0.8, 0), PALETTE.mastFrame, 1.1))
-      mparts.push(colored(hipGeometry(0.02).scale(0.17, 0.075, 0.17).translate(0, H, 0), PALETTE.clinicRoof, 1.05))
-      mparts.push(colored(box(0.012, 0.05, 0.012, 0, H + 0.07, 0), PALETTE.mastFrame))
+        mparts.push(colored(box(MAST_W + 0.045, GAP * 0.78, MAST_W + 0.045, 0, MAST_BASE + k * (CH + GAP) - GAP * 0.78, 0), PALETTE.mastFrame, 1.12))
+      mparts.push(colored(hipGeometry(0.025).scale(0.31, 0.095, 0.31).translate(0, H, 0), PALETTE.clinicRoof, 1.08))
+      mparts.push(colored(box(0.018, 0.065, 0.018, 0, H + 0.09, 0), PALETTE.mastFrame))
       const mg = mergeGeometries(mparts.map((g) => g.applyQuaternion(q)))
       const ms = new Float32Array(mg.getAttribute('position').count).fill(sh)
       mg.setAttribute('aVShadow', new THREE.BufferAttribute(ms, 1))
@@ -220,17 +225,17 @@ export class ClinicLayer {
       mast.position.set(mx, my0, -my)
       this.masts.push(mast)
       this.group.add(mast)
-      this.tops.push(new THREE.Vector3(mx, my0 + H + 0.14, -my))
+      this.tops.push(new THREE.Vector3(mx, my0 + H + 0.18, -my))
       this.feet.push(new THREE.Vector3(mx, my0, -my))
       // 선택 테두리(앞마당 가장자리)
-      const hw = PAD.w / 2 + 0.03
-      const hd = PAD.d / 2 + 0.03
+      const hw = PAD.w / 2 + 0.035
+      const hd = PAD.d / 2 + 0.035
       const corners = [
         [-hw, 0.02 - hd],
         [hw, 0.02 - hd],
         [hw, 0.02 + hd],
         [-hw, 0.02 + hd],
-      ].map(([cx, cz]) => new THREE.Vector3(cx, 0, cz).applyQuaternion(q).add(new THREE.Vector3(s.x, this.padY[j] + 0.004, -s.y)))
+      ].map(([cx, cz]) => new THREE.Vector3(cx, 0, cz).applyQuaternion(q).add(new THREE.Vector3(s.x, this.padY[j] + 0.005, -s.y)))
       const segs: number[] = []
       for (let k = 0; k < 4; k++) segs.push(...corners[k].toArray(), ...corners[(k + 1) % 4].toArray())
       const fg = new LineSegmentsGeometry()
@@ -240,9 +245,16 @@ export class ClinicLayer {
       frame.renderOrder = 6
       this.frames.push(frame)
       this.group.add(frame)
-      // 가리키기 상자
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(0.9, H + 0.3, 0.9), new THREE.MeshBasicMaterial({ visible: false }))
-      hit.position.set((s.x + mx) / 2, my0 + (H + 0.3) / 2, -(s.y + my) / 2)
+      const dfg = new LineSegmentsGeometry()
+      dfg.setPositions(segs)
+      const dframe = new LineSegments2(dfg, this.dragFrameMat)
+      dframe.visible = false
+      dframe.renderOrder = 7
+      this.dragFrames.push(dframe)
+      this.group.add(dframe)
+      // 가리키기 상자(마우스·태블릿 터치 모두 넉넉하게)
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.35, H + 0.45, 1.35), new THREE.MeshBasicMaterial({ visible: false }))
+      hit.position.set((s.x + mx) / 2, my0 + (H + 0.45) / 2, -(s.y + my) / 2)
       hit.userData = { kind: 'facility', index: j }
       this.hits.push(hit)
       this.group.add(hit)
@@ -289,6 +301,20 @@ export class ClinicLayer {
     if (this.hover === j) return
     this.hover = j
     this.dirty = true
+  }
+
+  /** 드래그 출발·도착 지소 강조 */
+  setDragState(origin: number | null, target: number | null): void {
+    if (this.dragOrigin === origin && this.dragTarget === target) return
+    this.dragOrigin = origin
+    this.dragTarget = target
+    this.dragFrames.forEach((f, k) => (f.visible = k === target))
+    this.dirty = true
+  }
+
+  setResolution(w: number, h: number): void {
+    this.frameMat.resolution.set(w, h)
+    this.dragFrameMat.resolution.set(w, h)
   }
 
   /** 탑을 낮추거나(0) 세운다(1). 소개 1장에서는 낮춘다. */
@@ -349,8 +375,9 @@ export class ClinicLayer {
       const flk = (now - a.flashAt) / 520
       const flash = flk >= 0 && flk <= 1 ? (1 - flk) ** 2 : 0
       if (flash > 0) animating = true
-      const dim = this.selected !== null && this.selected !== j ? 1 : 0
-      const hov = this.hover === j || this.selected === j ? 1 : 0
+      const dim = this.selected !== null && this.selected !== j && this.dragTarget !== j ? 1 : 0
+      const hov = this.hover === j || this.selected === j || this.dragTarget === j ? 1 : 0
+      const isDragOrigin = this.dragOrigin === j
       const f = this.feet[j]
       for (let k = 0; k < CHAMBERS; k++) {
         const id = j * CHAMBERS + k
@@ -360,17 +387,18 @@ export class ClinicLayer {
         M.compose(P.set(f.x, f.y + cy + sy / 2, f.z), this.rotQ[j], S.set(MAST_W * (1 + 0.06 * squash), Math.max(0.0001, sy), MAST_W * (1 + 0.06 * squash)))
         this.chambers.setMatrixAt(id, rise > 0.01 ? M : Z)
         const top = Math.ceil(lvl) - 1 === k
-        this.aCh.setXYZW(id, fill >= 0.999 ? 1.01 : fill, 1, dim, top ? flash : 0)
-        const glowI = fill > 0 ? (0.42 + 0.14 * fill) * (1 - dim * 0.55) * (1 + hov * 0.3) * (1 + (top ? flash : 0)) : 0
+        const originDim = isDragOrigin && top ? 0.55 : 0
+        this.aCh.setXYZW(id, fill >= 0.999 ? 1.01 : fill, 1, Math.max(dim, originDim), top ? flash : 0)
+        const glowI = fill > 0 ? (0.48 + 0.16 * fill) * (1 - Math.max(dim, originDim) * 0.55) * (1 + hov * 0.34) * (1 + (top ? flash : 0)) : 0
         this.glow.pos.setXYZ(id, f.x, f.y + cy + sy * Math.min(0.5, fill / 2 + 0.001), f.z)
-        this.glow.glow.setXY(id, fill > 0 ? 0.14 + 0.03 * hov : 0, rise > 0.5 ? glowI : 0)
+        this.glow.glow.setXY(id, fill > 0 ? 0.22 + 0.04 * hov : 0, rise > 0.5 ? glowI : 0)
         // 유령 탑: 옆에 반투명(비교 배분)
         const g = a.ghost
         const gf = g === null ? 0 : Math.max(0, Math.min(1, g - k))
         if (gf > 0 && rise > 0.5) {
-          const off = new THREE.Vector3(0.19, 0, 0).applyQuaternion(this.rotQ[j])
+          const off = new THREE.Vector3(0.28, 0, 0).applyQuaternion(this.rotQ[j])
           const gh = CH * gf
-          M.compose(P.set(f.x + off.x, f.y + MAST_BASE + k * (CH + GAP) + gh / 2, f.z + off.z), this.rotQ[j], S.set(MAST_W * 0.7, gh, MAST_W * 0.7))
+          M.compose(P.set(f.x + off.x, f.y + MAST_BASE + k * (CH + GAP) + gh / 2, f.z + off.z), this.rotQ[j], S.set(MAST_W * 0.68, gh, MAST_W * 0.68))
           this.ghosts.setMatrixAt(id, M)
         } else this.ghosts.setMatrixAt(id, Z)
       }

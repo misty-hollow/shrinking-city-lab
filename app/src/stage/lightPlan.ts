@@ -13,6 +13,8 @@ import type { Model, Threshold } from '../engine/kpi'
 
 export const MS_PER_MIN = 38
 export const EMBER_MS = 380
+/** 지소→지소 직접 끌기 놓기: 불씨가 이미 도착지 위에 있어 빠르게 점등한다 */
+export const MOVE_EMBER_MS = 140
 /** −1: 등칸이 꺼진 뒤 빛이 거둬지기 시작할 때까지 */
 export const RETRACT_DELAY_MS = 90
 /** 기준 변경: 빛 끝이 옮겨 가는 시간 */
@@ -30,9 +32,11 @@ export interface Arrival {
 
 export interface LightPlan {
   seq: number
-  kind: 'op' | 'threshold'
-  /** 조작한 지소(기준 변경이면 null) */
+  kind: 'op' | 'move' | 'threshold'
+  /** 조작한 지소(기준 변경이면 null, move면 도착 지소 toJ) */
   j: number | null
+  /** move 전용: 하루를 뺀 출발 지소 */
+  fromJ?: number | null
   dir: 1 | -1
   /** 빛을 보여 줄 지소들 */
   clinics: number[]
@@ -40,6 +44,8 @@ export interface LightPlan {
   chamberMs: number
   /** 빛의 끝(도로망 분)이 startMs부터 durMs 동안 from → to */
   front: { from: number; to: number; startMs: number; durMs: number }
+  /** move 전용: 출발 지소에서 거둬지는 빛의 끝 */
+  frontRetract?: { from: number; to: number; startMs: number; durMs: number }
   arrivals: Arrival[]
   endMs: number
   totalW: number
@@ -61,16 +67,18 @@ function finish(p: Omit<LightPlan, 'endMs' | 'totalW'>, reduced: boolean): Light
       ...p,
       chamberMs: 0,
       front: { ...p.front, startMs: 0, durMs: 0 },
+      frontRetract: p.frontRetract ? { ...p.frontRetract, startMs: 0, durMs: 0 } : undefined,
       arrivals: p.arrivals.map((a) => ({ ...a, at: 0 })),
       endMs: 0,
       totalW: p.arrivals.reduce((s, a) => s + a.w, 0),
     }
   }
   const last = p.arrivals.reduce((m, a) => Math.max(m, a.at), 0)
+  const retractEnd = p.frontRetract ? p.frontRetract.startMs + p.frontRetract.durMs : 0
   return {
     ...p,
     arrivals: [...p.arrivals].sort((a, b) => a.at - b.at || a.i - b.i),
-    endMs: Math.max(last, p.front.startMs + p.front.durMs, p.chamberMs),
+    endMs: Math.max(last, p.front.startMs + p.front.durMs, retractEnd, p.chamberMs),
     totalW: p.arrivals.reduce((s, a) => s + a.w, 0),
   }
 }
@@ -101,6 +109,40 @@ export function planOp(
       clinics: [j],
       chamberMs: dir > 0 ? EMBER_MS : 0,
       front: dir > 0 ? { from: 0, to: T, startMs: EMBER_MS, durMs: T * MS_PER_MIN } : { from: T, to: 0, startMs: RETRACT_DELAY_MS, durMs: T * MS_PER_MIN },
+      arrivals,
+    },
+    reduced,
+  )
+}
+
+/** 지소 fromJ에서 toJ로 하루를 바로 옮긴다(거둬짐과 퍼짐이 동시에). */
+export function planMove(
+  model: Model,
+  seq: number,
+  fromJ: number,
+  toJ: number,
+  T: Threshold,
+  before: Float64Array,
+  after: Float64Array,
+  reduced = false,
+): LightPlan {
+  const ch = changed(before, after, model)
+  const arrivals: Arrival[] = ch.map(({ i, gain, w }) => {
+    const m = model.tenths[i * model.nF + (gain ? toJ : fromJ)] / 10
+    const at = gain ? MOVE_EMBER_MS + m * MS_PER_MIN : RETRACT_DELAY_MS + Math.max(0, T - m) * MS_PER_MIN
+    return { i, at, gain, w }
+  })
+  return finish(
+    {
+      seq,
+      kind: 'move',
+      j: toJ,
+      fromJ,
+      dir: 1,
+      clinics: [fromJ, toJ],
+      chamberMs: MOVE_EMBER_MS,
+      front: { from: 0, to: T, startMs: MOVE_EMBER_MS, durMs: T * MS_PER_MIN },
+      frontRetract: { from: T, to: 0, startMs: RETRACT_DELAY_MS, durMs: T * MS_PER_MIN },
       arrivals,
     },
     reduced,

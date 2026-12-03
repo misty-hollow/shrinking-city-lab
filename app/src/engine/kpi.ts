@@ -193,6 +193,20 @@ export function facilitiesReaching(m: Model, i: number, t: Threshold): { j: numb
   return out.sort((a, b) => a.tenths - b.tenths || a.j - b.j)
 }
 
+/** 마을 i에서 가장 가까운 보건지소(운영 여부·기준 T와 무관한 물리적 최단 도로망 시간). */
+export function nearestFacility(m: Model, i: number): { j: number; tenths: number } {
+  let bestJ = 0
+  let bestT = m.tenths[i * m.nF]
+  for (let j = 1; j < m.nF; j++) {
+    const v = m.tenths[i * m.nF + j]
+    if (v < bestT) {
+      bestT = v
+      bestJ = j
+    }
+  }
+  return { j: bestJ, tenths: bestT }
+}
+
 /** 분 표시(정수, 반올림 = 0.5 올림). 전처리와 같은 규칙. */
 export function tenthsToMinutes(tenths: number): number {
   return Math.floor(tenths / 10 + 0.5)

@@ -6,60 +6,62 @@
  */
 
 export const PALETTE = {
-  // 빛 — 데이터
-  windowOn: '#FFD27A',
-  glow: '#FFB347',
-  chamberOn: '#FFCF6E',
-  windowOff: '#2F3A45',
-  chamberOff: '#26313B',
-  // 땅 — 풍경 표현, 자료 아님. 노란색·호박색은 데이터의 빛이 쓰므로 풍경은 세이지·올리브로 둔다(설계안 6-18).
-  paddy: '#B2B47E',
-  paddyGreen: '#A1AE78',
-  field: '#9AA67F',
-  forest: '#567C50',
-  forestDeep: '#34533F',
-  water: '#6F9AAA',
-  sand: '#CDC8B2',
-  lane: '#CFC8AE',
-  road: '#DDD7C3',
-  roadEdge: '#7E7562',
-  villageGround: '#BEB49A',
-  topsoil: '#4A3A2B',
-  soil: '#6E513A',
-  soilBand: '#86684A',
-  soilDeep: '#5B4330',
+  // 빛 — 데이터(해질녘 푸른 어스름 위에서 가장 선명하게 빛난다)
+  windowOn: '#FFE08A',
+  glow: '#FFAD3B',
+  chamberOn: '#FFD772',
+  windowOff: '#1E2733',
+  chamberOff: '#1C2530',
+  // 땅 — 풍경 표현, 자료 아님. 해질녘 푸른 기운을 머금은 차분한 세이지·솔숲·강빛.
+  paddy: '#8E9467',
+  paddyGreen: '#7E8E62',
+  field: '#7A8868',
+  forest: '#416342',
+  forestDeep: '#264035',
+  water: '#4E7A8F',
+  sand: '#A49F8C',
+  lane: '#A9A18A',
+  road: '#BDB59F',
+  roadEdge: '#5D5647',
+  villageGround: '#988F79',
+  topsoil: '#3D3125',
+  soil: '#5E4633',
+  soilBand: '#755B41',
+  soilDeep: '#493627',
   // 건물 — 집은 채도를 낮춘 무작위 지붕, 지소는 범주 색
-  wall: '#EFE6D6',
-  door: '#6A5240',
-  roofs: ['#6F7F8C', '#9A5A45', '#B8734E', '#6E7A55', '#8C8378'] as const,
-  clinicWall: '#F4F1EA',
-  clinicRoof: '#2F5D50',
-  forecourt: '#D9D0C0',
-  mastFrame: '#2B3036',
+  wall: '#DDD4C3',
+  door: '#5A4535',
+  roofs: ['#627280', '#8F5340', '#A86947', '#626E4D', '#7E766C'] as const,
+  clinicWall: '#ECE8DF',
+  clinicRoof: '#25564C',
+  forecourt: '#BEB6A5',
+  mastFrame: '#252B33',
   // 변화와 조작
   /** 세계의 ▲▼ 깃발: 채도를 낮춘 파랑 / 갈색-주황(설계안 6-18 후속). 화면 UI의 증감색은 app.css 토큰 */
-  better: '#5A86C2',
-  worse: '#B8654F',
-  select: '#8FD6CB',
+  better: '#6A9CE0',
+  worse: '#D4735B',
+  select: '#7FE6D7',
   ghost: '#A9BBC8',
   lost: '#8FB8E0',
   /** 미리보기·사건 표시 테두리: 얻음(따뜻한 흰빛) · 잃음(산호빛) */
-  markGain: '#FFF1D6',
-  markLoss: '#E08A76',
+  markGain: '#FFF4DA',
+  markLoss: '#F28B72',
+  /** 기준 시간 초과 도로 구간(마을 경로 점검기) */
+  excessRoute: '#F08A6A',
   worstLine: '#E3ECF4',
   /** S6 세 칸 기호의 꺼진 칸(슬레이트) */
   markOff: '#45505B',
-  // 조명(서남서 해, 고도 약 26°)
-  sun: '#FFD9A8',
-  sky: '#9DB4D3',
-  ground: '#6B5A45',
-  haze: '#B3AE9C',
+  // 조명(해질녘 골짜기 — 서남서 낮은 노을 고도 19° + 푸른 하늘 어스름)
+  sun: '#FFB973',
+  sky: '#6682B2',
+  ground: '#43382E',
+  haze: '#263042',
 } as const
 
-/** 해가 있는 쪽(월드: x 동, y 위, z 남). 방위 247.5°(서남서), 고도 26°. */
+/** 해가 있는 쪽(월드: x 동, y 위, z 남). 방위 247.5°(서남서), 고도 19°(해질녘). */
 export const SUN_DIR = (() => {
   const az = (247.5 * Math.PI) / 180
-  const el = (26 * Math.PI) / 180
+  const el = (19 * Math.PI) / 180
   const east = Math.sin(az) * Math.cos(el)
   const north = Math.cos(az) * Math.cos(el)
   const up = Math.sin(el)
@@ -67,7 +69,7 @@ export const SUN_DIR = (() => {
 })()
 
 export const LIGHT = {
-  sun: 1.08,
-  sky: 0.8,
-  bounce: 0.16,
+  sun: 0.78,
+  sky: 0.54,
+  bounce: 0.14,
 } as const

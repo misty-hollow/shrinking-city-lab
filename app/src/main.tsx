@@ -10,6 +10,7 @@ import { App } from './App'
 import { initialLang, setLang } from './content/i18n'
 import './styles/app.css'
 import './styles/world.css'
+import './styles/v2.css'
 
 // 첫 화면을 그리기 전에 언어를 정한다(주소의 ?lang= → 이 브라우저에서 고른 언어 → 한국어)
 setLang(initialLang())

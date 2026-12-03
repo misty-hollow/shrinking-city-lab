@@ -133,6 +133,7 @@ function bodyMaterial(u: SceneUniforms): THREE.ShaderMaterial {
       uDoor: { value: new THREE.Color(PALETTE.door) },
       uLost: { value: new THREE.Color(PALETTE.lost) },
       uFocus: { value: new THREE.Color(PALETTE.select) },
+      uFocusActive: { value: 0 },
       uMarkGain: { value: new THREE.Color(PALETTE.markGain) },
       uMarkLoss: { value: new THREE.Color(PALETTE.markLoss) },
     },
@@ -173,6 +174,7 @@ function bodyMaterial(u: SceneUniforms): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       ${LIGHT_GLSL}
       uniform vec3 uFocus;
+      uniform float uFocusActive;
       varying float vFocus;
       uniform vec3 uWall;
       uniform vec3 uWinOn;
@@ -195,12 +197,13 @@ function bodyMaterial(u: SceneUniforms): THREE.ShaderMaterial {
         float lost = vState.y;
         float neutral = vState.z;
         float hall = vInfo.z;
+        float dimOut = mix(1.0, 0.42, uFocusActive * (1.0 - vFocus));
         // 벽 아래쪽은 조금 어둡게(땅에 닿은 곳의 가려진 빛, 설계안 6-25)
-        float wallAo = 0.7 + 0.3 * smoothstep(0.0, 0.75, vUv.y);
+        float wallAo = 0.72 + 0.28 * smoothstep(0.0, 0.75, vUv.y);
         vec3 L = sceneLight(n, vInfo.x, wallAo) * uExposure;
-        vec3 col = uWall * (0.93 + 0.1 * vInfo.y) * L;
-        // S6 겹쳐 보기에서 고른 갈래: 벽이 청록으로(창은 아래에서 그대로 덮어 그린다)
-        col = mix(col, uFocus * (0.55 + 0.45 * L), vFocus * 0.55);
+        vec3 col = uWall * (0.93 + 0.1 * vInfo.y) * L * dimOut;
+        // S6 겹쳐 보기에서 고른 갈래: 벽이 청록으로, 나머지는 차분히 낮춘다
+        col = mix(col, uFocus * (0.68 + 0.32 * L), vFocus * 0.72);
         float nWin = vWall < 1.5 ? (hall > 0.5 ? 3.0 : 2.0) : 1.0;
         float u = vUv.x;
         float v = vUv.y;
@@ -217,20 +220,23 @@ function bodyMaterial(u: SceneUniforms): THREE.ShaderMaterial {
         if (nWin < 1.5) want = 1.0;
         float lit = clamp(level - want + 1.0, 0.0, 1.0);
         if (neutral > 0.5) { inWin = 0.0; lit = 0.0; }
-        vec3 winOff = uWinOff * L * 0.85;
-        vec3 winOn = uWinOn * 1.3;
+        vec3 winOff = uWinOff * L * 0.85 * dimOut;
+        vec3 winOn = uWinOn * 1.48 * mix(1.0, 0.48, uFocusActive * (1.0 - vFocus));
         col = mix(col, mix(winOff, winOn, lit), inWin);
         // 회관 문등: 주 3~5일
         float lamp = hall > 0.5 ? clamp(level - 1.0, 0.0, 1.0) * (1.0 - neutral) : 0.0;
-        col = mix(col, mix(uDoor * L, uWinOn * 1.1, lamp * 0.7), door);
+        col = mix(col, mix(uDoor * L * dimOut, uWinOn * 1.25 * dimOut, lamp * 0.75), door);
         float rim = pow(1.0 - max(dot(n, normalize(vView)), 0.0), 1.6);
+        // 불 꺼진 집: 어스름 달빛 윤곽을 아주 옅게 살려 사람이 사는 집임을 드러낸다
+        float unlit = (1.0 - clamp(level, 0.0, 1.0)) * (1.0 - neutral);
+        col += vec3(0.24, 0.34, 0.48) * rim * unlit * 0.24 * dimOut;
         col += uLost * lost * (0.3 + 0.7 * rim) * 0.75;
-        col += uFocus * vFocus * rim * 0.55;
-        col *= 1.0 + vInfo.w * 0.22;
+        col += uFocus * vFocus * rim * 0.75;
+        col *= 1.0 + vInfo.w * 0.26;
         // 미리보기·사건 표시: 벽 가장자리가 밝게 선다(집 모양을 따라가는 테두리 빛)
         float mk = abs(vMark);
         vec3 mcol = vMark > 0.0 ? uMarkGain : uMarkLoss;
-        col = mix(col, mcol, mk * (0.22 + 0.6 * rim));
+        col = mix(col, mcol, mk * (0.28 + 0.62 * rim));
         col = applyFog(col, vDepth);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -246,6 +252,7 @@ function roofMaterial(u: SceneUniforms): THREE.ShaderMaterial {
       uWall: { value: new THREE.Color(PALETTE.wall) },
       uLost: { value: new THREE.Color(PALETTE.lost) },
       uFocus: { value: new THREE.Color(PALETTE.select) },
+      uFocusActive: { value: 0 },
       uMarkGain: { value: new THREE.Color(PALETTE.markGain) },
       uMarkLoss: { value: new THREE.Color(PALETTE.markLoss) },
     },
@@ -284,6 +291,7 @@ function roofMaterial(u: SceneUniforms): THREE.ShaderMaterial {
       uniform vec3 uWall;
       uniform vec3 uLost;
       uniform vec3 uFocus;
+      uniform float uFocusActive;
       varying float vFocus;
       uniform vec3 uMarkGain;
       uniform vec3 uMarkLoss;
@@ -295,13 +303,14 @@ function roofMaterial(u: SceneUniforms): THREE.ShaderMaterial {
       varying float vMark;
       void main() {
         vec3 n = normalize(vN);
+        float dimOut = mix(1.0, 0.4, uFocusActive * (1.0 - vFocus));
         vec3 L = sceneLight(n, vS.x, 1.0) * uExposure;
-        vec3 col = mix(vCol, uWall * 0.96, vGable) * L;
-        col += uLost * vS.y * 0.22;
-        col *= 1.0 + vS.z * 0.2;
-        // S6 겹쳐 보기에서 고른 갈래: 지붕이 청록으로(전체 시점에서 집은 몇 px라 지붕 색이 갈래를 말한다)
-        col = mix(col, uFocus * (0.62 + 0.38 * L), vFocus * 0.72);
-        col = mix(col, vMark > 0.0 ? uMarkGain : uMarkLoss, abs(vMark) * 0.42);
+        vec3 col = mix(vCol, uWall * 0.96, vGable) * L * dimOut;
+        col += uLost * vS.y * 0.25;
+        col *= 1.0 + vS.z * 0.24;
+        // S6 겹쳐 보기에서 고른 갈래: 지붕이 청록으로 또렷하게 서고 나머지는 낮아진다
+        col = mix(col, uFocus * (0.76 + 0.24 * L), vFocus * 0.86);
+        col = mix(col, vMark > 0.0 ? uMarkGain : uMarkLoss, abs(vMark) * 0.5);
         col = applyFog(col, vDepth);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -364,9 +373,9 @@ export class HouseLayer {
   private emphasis: 'zero' | 'thick' | null = null
   private hoverVillage: number | null = null
   private highlight = new Set<number>()
-  /** 미리보기: 바뀔 마을과 방향 */
-  private preview = new Set<number>()
-  private previewSign: 1 | -1 = 1
+  /** 미리보기: 바뀔 마을(얻음·잃음을 동시에 표시할 수 있다 — 지소→지소 옮기기) */
+  private previewGain = new Set<number>()
+  private previewLoss = new Set<number>()
   /** 사건 표시: 마을 → (방향, 빛이 닿는 시각) */
   private readonly eventMarks = new Map<number, { sign: 1 | -1; until: number }>()
   private marksLive = false
@@ -414,11 +423,11 @@ export class HouseLayer {
     this.gables.geometry.setAttribute('aRoofState', this.gState)
     this.hips.geometry.setAttribute('aRoof', hRoof)
     this.hips.geometry.setAttribute('aRoofState', this.hState)
-    this.glow = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.glow, 0.16, 2.2, 16))
+    this.glow = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.glow, 0.16, 2.0, 14.5))
     this.lamp = makeGlowMesh(halls, makeGlowMaterial(gu, PALETTE.windowOn, 0.1, 1.2, 6))
-    this.haloGain = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.markGain, 0.2, 3, 18))
-    this.haloLoss = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.markLoss, 0.2, 3, 18))
-    this.haloFocus = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.select, 0.2, 7, 18))
+    this.haloGain = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.markGain, 0.2, 3.2, 18))
+    this.haloLoss = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.markLoss, 0.2, 3.2, 18))
+    this.haloFocus = makeGlowMesh(n, makeGlowMaterial(gu, PALETTE.select, 0.2, 8.5, 22))
     this.roofOf = new Int32Array(n)
     this.baseY = new Float32Array(n)
     this.wakeDelay = new Float32Array(n)
@@ -531,11 +540,15 @@ export class HouseLayer {
     return true
   }
 
-  /** S6 겹쳐 보기에서 판으로 고른 갈래의 마을: 지붕·벽을 청록으로(없으면 끔). 다음 update에서 올라간다 */
+  /** S6 겹쳐 보기에서 판으로 고른 갈래의 마을: 지붕·벽을 청록으로 세우고 나머지는 차분히 낮춘다 */
   setFocus(list: readonly number[] | null): void {
     const next = new Set(list ?? [])
     if (next.size === this.focus.size && [...next].every((i) => this.focus.has(i))) return
     this.focus = next
+    const active = next.size > 0 ? 1 : 0
+    ;(this.bodies.material as THREE.ShaderMaterial).uniforms.uFocusActive.value = active
+    ;(this.gables.material as THREE.ShaderMaterial).uniforms.uFocusActive.value = active
+    ;(this.hips.material as THREE.ShaderMaterial).uniforms.uFocusActive.value = active
     this.dirty = true
   }
 
@@ -563,10 +576,23 @@ export class HouseLayer {
 
   /** 놓기 전 미리보기: 이 조작으로 바뀔 마을들(없으면 끔) */
   setPreview(list: readonly number[] | null, sign: 1 | -1): void {
-    const next = new Set(list ?? [])
-    if (next.size === this.preview.size && sign === this.previewSign && [...next].every((i) => this.preview.has(i))) return
-    this.preview = next
-    this.previewSign = sign
+    if (sign > 0) this.setPreviewDual(list, null)
+    else this.setPreviewDual(null, list)
+  }
+
+  /** 지소→지소 옮기기용 동시 미리보기: 얻는 마을(따뜻한 흰빛)과 잃는 마을(산호빛) */
+  setPreviewDual(gain: readonly number[] | null, loss: readonly number[] | null): void {
+    const ng = new Set(gain ?? [])
+    const nl = new Set(loss ?? [])
+    if (
+      ng.size === this.previewGain.size &&
+      nl.size === this.previewLoss.size &&
+      [...ng].every((i) => this.previewGain.has(i)) &&
+      [...nl].every((i) => this.previewLoss.has(i))
+    )
+      return
+    this.previewGain = ng
+    this.previewLoss = nl
     this.dirty = true
   }
 
@@ -597,7 +623,9 @@ export class HouseLayer {
       if (k < 1 && !reduced) return e.sign * (1 - k)
       this.eventMarks.delete(i)
     }
-    if (this.preview.has(i)) return this.previewSign * (reduced ? 1 : 0.78 + 0.22 * Math.sin(now / 260))
+    const pulse = reduced ? 1 : 0.78 + 0.22 * Math.sin(now / 260)
+    if (this.previewGain.has(i)) return pulse
+    if (this.previewLoss.has(i)) return -pulse
     return 0
   }
 
@@ -606,12 +634,13 @@ export class HouseLayer {
     const hs = this.world.houses
     let touched = this.dirty
     this.dirty = false
-    const marking = this.preview.size > 0 || this.eventMarks.size > 0
+    const marking = this.previewGain.size > 0 || this.previewLoss.size > 0 || this.eventMarks.size > 0
     // 표시가 꺼지는 프레임에도 한 번 더 그린다(0으로 돌려놓기)
     const wasMarking = this.marksLive
     this.marksLive = marking
     if (marking && !reduced) animating = true
     const pulse = this.emphasis === 'thick' ? 0.75 + 0.25 * Math.sin(now / 170) : 1
+    const focusMode = this.focus.size > 0
     for (let i = 0; i < this.anim.length; i++) {
       const a = this.anim[i]
       if (!a.applied && now >= a.switchAt) {
@@ -642,6 +671,7 @@ export class HouseLayer {
       const emph = this.emphasis !== null || this.highlight.size > 0 || this.hoverVillage !== null
       if (!(fading || hopping || losing || touched || emph || marking || wasMarking)) continue
       const foc = this.focus.has(i) ? 1 : 0
+      const focusDim = focusMode && foc === 0 ? 0.16 : 1
       const mark = this.markOf(i, now, reduced)
       if (fading || hopping || losing) animating = true
       const v = this.world.villages[i]
@@ -666,18 +696,18 @@ export class HouseLayer {
         const norm = 1 / (1 + 0.33 * hs[k].neighbours)
         const l = a.neutral ? 0 : level
         // 주 1~2일은 작고 옅게, 주 3~5일은 크고 밝게: 멀리서도 두 단계가 갈린다(크기 + 세기, 색만이 아니다).
-        const size = l <= 0 ? 0 : 0.1 + 0.06 * Math.min(1, l) + 0.17 * Math.max(0, l - 1)
-        const inten = l <= 0 ? 0 : (0.22 * Math.min(1, l) + 0.42 * Math.max(0, l - 1)) * norm * (l > 1.5 ? pulse : 1) * (1 + hov * 0.4)
+        const size = l <= 0 ? 0 : 0.1 + 0.065 * Math.min(1, l) + 0.18 * Math.max(0, l - 1)
+        const inten = l <= 0 ? 0 : (0.26 * Math.min(1, l) + 0.48 * Math.max(0, l - 1)) * norm * (l > 1.5 ? pulse : 1) * (1 + hov * 0.45) * focusDim
         this.glow.glow.setXY(k, size, inten)
-        if (hs[k].kind === 1) this.lamp.glow.setXY(r, 0.13, a.neutral ? 0 : Math.max(0, l - 1) * 0.9)
+        if (hs[k].kind === 1) this.lamp.glow.setXY(r, 0.13, a.neutral ? 0 : Math.max(0, l - 1) * 0.95 * focusDim)
         this.aMark.setX(k, mark)
         ;(hs[k].kind === 1 ? this.hMark : this.gMark).setX(r, mark)
         this.aFocus.setX(k, foc)
         ;(hs[k].kind === 1 ? this.hFocus : this.gFocus).setX(r, foc)
         const halo = Math.abs(mark) * norm
-        this.haloGain.glow.setXY(k, mark > 0 ? 0.2 : 0, mark > 0 ? 0.34 * halo : 0)
-        this.haloLoss.glow.setXY(k, mark < 0 ? 0.2 : 0, mark < 0 ? 0.34 * halo : 0)
-        this.haloFocus.glow.setXY(k, foc ? 0.22 : 0, foc ? 0.7 * Math.max(0.55, norm) : 0)
+        this.haloGain.glow.setXY(k, mark > 0 ? 0.22 : 0, mark > 0 ? 0.38 * halo : 0)
+        this.haloLoss.glow.setXY(k, mark < 0 ? 0.22 : 0, mark < 0 ? 0.38 * halo : 0)
+        this.haloFocus.glow.setXY(k, foc ? 0.26 : 0, foc ? 0.85 * Math.max(0.6, norm) : 0)
       }
     }
     if (this.emphasis === 'thick') animating = true

@@ -106,3 +106,22 @@ export function buildPreview(p: PreviewInput): PreviewInfo {
   const m = p.missionLine?.(after)
   return { j, dir, blocked: null, villages, big, line, detail: m ? `${daysLine} · ${m}` : daysLine, tone: daysN === 0 ? 'same' : dir > 0 ? 'gain' : 'loss' }
 }
+
+/** 공간 미리보기용: 조작 후 3단계(0 / 1~2 / 3~5일)가 올라가는 마을(gain)과 내려가는 마을(loss)을 분리해 돌려준다. */
+export function spatialTierDiff(
+  model: Model,
+  T: Threshold,
+  beforeDays: Float64Array,
+  afterAlloc: readonly number[],
+): { gain: number[]; loss: number[]; afterK: Kpis } {
+  const afterK = computeKpis(model, afterAlloc, T)
+  const gain: number[] = []
+  const loss: number[] = []
+  for (let i = 0; i < model.nV; i++) {
+    const a = tierOf(beforeDays[i])
+    const b = tierOf(afterK.villageDays[i])
+    if (b > a) gain.push(i)
+    else if (b < a) loss.push(i)
+  }
+  return { gain, loss, afterK }
+}

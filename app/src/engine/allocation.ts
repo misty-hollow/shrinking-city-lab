@@ -37,6 +37,20 @@ export function decrement(x: readonly number[], j: number): number[] {
   return y
 }
 
+/** 한 지소에서 다른 지소로 하루를 바로 옮길 수 있는가(총량은 그대로). */
+export function canTransfer(x: readonly number[], fromJ: number, toJ: number): boolean {
+  return fromJ !== toJ && x[fromJ] >= 1 && x[toJ] + 1 <= MAX_PER_FACILITY
+}
+
+/** 지소 fromJ에서 1일을 빼고 toJ에 1일을 더한다. 옮길 수 없으면 그대로 돌려준다. */
+export function transfer(x: readonly number[], fromJ: number, toJ: number): number[] {
+  if (!canTransfer(x, fromJ, toJ)) return [...x]
+  const y = [...x]
+  y[fromJ] -= 1
+  y[toJ] += 1
+  return y
+}
+
 /** 총량보다 많이 놓인 진료일(실험실에서 총량을 줄였을 때). 미션에서는 항상 0. */
 export function overBudget(x: readonly number[], budget: number): number {
   return Math.max(0, -remaining(x, budget))

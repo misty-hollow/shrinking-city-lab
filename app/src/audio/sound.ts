@@ -138,6 +138,15 @@ function voicesFor(b: Bus, t: number, c: Cue, hab: number, rnd: () => number): V
     case 'dayAssumed':
       // 가정한 날(점선 칸): 윗소리 없이 속이 빈 음, 울림을 더 많이
       return tine(b, t, pitch(5 + k), { vel: 0.02 * g, pan, bright: 0, atk: 0.022, decay: 1.1, send: 'hi', detune })
+    case 'dragPickup':
+      // 불씨를 집어 든다: 가벼운 나무 톡
+      return wood(b, t, pitch(10), { vel: 0.015 * g, pan, mute: 0.2, detune })
+    case 'discovery':
+      // 공주 관찰 노트 기록: 조용하고 맑은 두 음
+      return [
+        ...tine(b, t, pitch(7), { vel: 0.028 * g, pan: -0.15, bright: 1.1, decay: 0.95, send: 'hi', detune }),
+        ...tine(b, t + 0.11, pitch(10), { vel: 0.032 * g, pan: 0.15, bright: 1.2, decay: 1.2, send: 'hi', detune }),
+      ]
   }
 }
 

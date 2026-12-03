@@ -26,6 +26,8 @@ export type SoundName =
   | 'soundOn'
   | 'dayReal'
   | 'dayAssumed'
+  | 'dragPickup'
+  | 'discovery'
 
 export interface Cue {
   name: SoundName
@@ -85,6 +87,8 @@ export interface LightCueContext {
   /** 조작한 지소의 등칸(0..4, 켜지거나 꺼진 칸) */
   level: number
   clinicPan: number
+  /** move 전용: 출발 지소의 좌우 */
+  fromPan?: number
   villagePan(i: number): number
 }
 
@@ -93,6 +97,21 @@ export function lightCues(plan: LightPlan, c: LightCueContext): Cue[] {
   const out: Cue[] = []
   const reduced = plan.endMs <= 0
   const level = Math.max(0, Math.min(4, c.level))
+  if (plan.kind === 'move' && plan.j !== null) {
+    out.push({ name: 'retract', at: 0, step: Math.max(0, level - 1), pan: c.fromPan ?? c.clinicPan, gain: 0.72 })
+    out.push({ name: 'chamber', at: plan.chamberMs, step: level, pan: c.clinicPan })
+    if (!reduced) out.push({ name: 'spread', at: plan.chamberMs, pan: c.clinicPan, dur: Math.max(240, plan.front.durMs) })
+    const gains = pickNotes(plan.arrivals.filter((a) => a.gain), c.villagePan, reduced ? 1 : 3)
+    const losses = pickNotes(plan.arrivals.filter((a) => !a.gain), c.villagePan, reduced ? 0 : 2)
+    const floor = plan.chamberMs + AFTER_CHAMBER_MS
+    gains.forEach((n, q) => {
+      out.push({ name: 'arrive', at: reduced ? REDUCED_NOTE_MS : Math.max(n.at, floor), step: level + q, pan: n.pan, gain: n.gain })
+    })
+    losses.forEach((n, q) => {
+      out.push({ name: 'darken', at: Math.max(n.at, AFTER_CHAMBER_MS), step: Math.max(0, level - q), pan: n.pan, gain: n.gain * 0.72 })
+    })
+    return out
+  }
   // +1·기준 늘림은 진료일이 늘어난 마을만, −1·기준 줄임은 줄어든 마을만 바뀐다.
   const rising = plan.dir > 0
   const list = plan.arrivals.filter((a) => a.gain === rising)
@@ -167,4 +186,6 @@ export const FAMILY: Record<SoundName, string> = {
   soundOn: 'select',
   dayReal: 'brief',
   dayAssumed: 'brief',
+  dragPickup: 'select',
+  discovery: 'goal',
 }

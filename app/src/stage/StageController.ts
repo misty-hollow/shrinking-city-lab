@@ -22,7 +22,7 @@ import { copy } from '../content/copy'
 import type { AppData, PolygonRings } from '../data/types'
 import { glyphSize } from '../engine/compare'
 import { allocDays, people, roadMinutes, weekDays } from '../engine/format'
-import { type Model, type Threshold, facilitiesReaching, tierOf, villagesReachedBy } from '../engine/kpi'
+import { type Model, type Threshold, facilitiesReaching, nearestFacility, tierOf, villagesReachedBy } from '../engine/kpi'
 import { ClinicLayer, CHAMBERS } from './clinics'
 import { EngravedLabels } from './engraved'
 import { CAMERA_SETTLED } from './events'
@@ -65,6 +65,11 @@ export interface StageView {
   ghostAlloc: readonly number[] | null
   hoverFacility: number | null
   selectedFacility: number | null
+  /** 클릭해 고정한 마을(경로 점검기). 없으면 hover만 따른다 */
+  selectedVillage?: number | null
+  /** 드래그 중인 출발·도착 지소 */
+  dragOriginFacility?: number | null
+  dragTargetFacility?: number | null
   highlightEmd: number | null
   /** 디브리핑에서 고른 마을 묶음(차가운 윤곽) */
   highlightVillages?: readonly number[] | null
@@ -79,8 +84,8 @@ export interface StageView {
   report?: boolean
   /** 목표 달성 순간(값이 바뀌면 장면 빛이 0.6초 따뜻해진다) */
   celebrate?: number
-  /** 놓기 전 미리보기: 이 조작으로 단계가 바뀔 마을과 방향(없으면 끔) */
-  preview?: { villages: readonly number[]; sign: 1 | -1 } | null
+  /** 놓기 전 미리보기: 이 조작으로 단계가 바뀔 마을(단일 방향 또는 지소→지소 동시 얻음/잃음) */
+  preview?: { villages?: readonly number[]; sign?: 1 | -1; gain?: readonly number[]; loss?: readonly number[] } | null
   /** 결산의 감상 시간: 카메라가 천천히 한 바퀴 일부를 돈다 */
   appreciate?: boolean
   /** W A S D 지도 이동을 받는가(설계안 6-21). 대화상자·감상 시간에는 false. 없으면 받는다 */
@@ -481,6 +486,10 @@ export class StageController {
       this.lastEventSeq = ev.plan.seq
       const plan = ev.plan
       if (plan.kind === 'op' && plan.j !== null) this.clinics.setLevel(plan.j, view.alloc[plan.j], ev.t0 + plan.chamberMs)
+      else if (plan.kind === 'move' && plan.fromJ !== undefined && plan.fromJ !== null && plan.j !== null) {
+        this.clinics.setLevel(plan.fromJ, view.alloc[plan.fromJ], ev.t0)
+        this.clinics.setLevel(plan.j, view.alloc[plan.j], ev.t0 + plan.chamberMs)
+      }
       if (!intro) {
         for (const a of plan.arrivals) {
           // 단계가 바뀌는 마을은 빛이 닿을 때까지 테두리 빛(미리보기에서 본 그 마을)이 남는다
@@ -517,8 +526,11 @@ export class StageController {
     if (this.houses.setGlowGain(!ov ? 1 : focusOn ? 0.18 : 0.45)) this.dirty = true
     this.houses.setEmphasis(view.emphasis === 'zero' || view.emphasis === 'thick' ? view.emphasis : null)
     this.houses.setHighlight(view.highlightVillages ?? null)
-    this.houses.setPreview(intro ? null : (view.preview?.villages ?? null), view.preview?.sign ?? 1)
+    if (intro || !view.preview) this.houses.setPreviewDual(null, null)
+    else if (view.preview.gain || view.preview.loss) this.houses.setPreviewDual(view.preview.gain ?? null, view.preview.loss ?? null)
+    else this.houses.setPreview(view.preview.villages ?? null, view.preview.sign ?? 1)
     this.clinics.setSelected(intro ? null : view.selectedFacility)
+    this.clinics.setDragState(intro ? null : (view.dragOriginFacility ?? null), intro ? null : (view.dragTargetFacility ?? null))
     // 3) ▲▼ 깃발
     for (let i = 0; i < this.model.nV; i++) {
       if (!view.deltaMode || !view.baseDays || intro) this.flags.set(i, 0, true, now)
@@ -626,6 +638,44 @@ export class StageController {
   chamberScreen(j: number, k: number): { x: number; y: number } | null {
     const p = this.clinics.chamberCenter(j, Math.max(0, Math.min(CHAMBERS - 1, k)))
     const s = this.project(p)
+    if (!s.ok) return null
+    const r = this.renderer.domElement.getBoundingClientRect()
+    return { x: r.left + s.x, y: r.top + s.y }
+  }
+
+  /** 지소 j 탑 꼭대기의 화면 좌표(드래그 출발점·불씨 궤적용). */
+  clinicScreen(j: number): { x: number; y: number } | null {
+    const s = this.project(this.clinics.tops[j])
+    if (!s.ok) return null
+    const r = this.renderer.domElement.getBoundingClientRect()
+    return { x: r.left + s.x, y: r.top + s.y }
+  }
+
+  /** 화면 좌표(clientX, clientY)에서 가장 가까운 지소(radiusPx 안). 드래그 놓기 판정에 쓴다. */
+  clinicAtScreen(clientX: number, clientY: number, radiusPx = 56): number | null {
+    const r = this.renderer.domElement.getBoundingClientRect()
+    const lx = clientX - r.left
+    const ly = clientY - r.top
+    let bestJ: number | null = null
+    let bestD = radiusPx
+    for (let j = 0; j < this.clinics.tops.length; j++) {
+      // 탑 중간과 꼭대기(칩 자리) 중 더 가까운 쪽으로 넉넉히 잡는다
+      const mid = this.project(this.clinics.chamberCenter(j, 2))
+      const top = this.project(this.clinics.tops[j])
+      const dMid = mid.ok ? Math.hypot(mid.x - lx, mid.y - ly) : Infinity
+      const dTop = top.ok ? Math.hypot(top.x - lx, top.y - 14 - ly) : Infinity
+      const d = Math.min(dMid, dTop)
+      if (d < bestD) {
+        bestD = d
+        bestJ = j
+      }
+    }
+    return bestJ
+  }
+
+  /** 마을 i의 화면 좌표 */
+  villageScreen(i: number): { x: number; y: number } | null {
+    const s = this.project(this.villageTops[i])
     if (!s.ok) return null
     const r = this.renderer.domElement.getBoundingClientRect()
     return { x: r.left + s.x, y: r.top + s.y }
@@ -775,7 +825,7 @@ export class StageController {
     // 위에서 보기는 더 멀리서 맞춘다(원근이 줄어 남북이 길게 보인다): 두 시점 중 먼 쪽까지 허용
     this.controls.maxDistance = Math.max(this.fitDistance, this.fitTop.dist) * 1.1
     for (const m of this.lineMats) m.resolution.set(this.width, this.height)
-    this.clinics.frameMat.resolution.set(this.width, this.height)
+    this.clinics.setResolution(this.width, this.height)
     this.dirty = true
   }
 
@@ -803,7 +853,7 @@ export class StageController {
       const [kind, raw] = (el.dataset.anchor ?? '').split(':')
       const idx = Number(raw)
       const p = kind === 'j' ? this.clinics.tops[idx] : kind === 'v' ? this.villageTops[idx] : null
-      const body = el.querySelector<HTMLElement>('.mk-head, .vpin > span')
+      const body = el.querySelector<HTMLElement>('.mk-head, .chip-head, .vpin > span')
       if (!p || !body || body.offsetWidth === 0) continue
       // 머리 아래 꼬리·받침 자리(updateLabels의 h0 + 10과 같다)
       out.push({ p, hw: body.offsetWidth / 2, h: body.offsetHeight + 10 })
@@ -1148,17 +1198,32 @@ export class StageController {
 
     if (view) {
       const hv = this.stageHover?.kind === 'village' && view.mode === 'normal' ? this.stageHover.index : null
-      this.houses.setHover(hv)
-      const fj = hv === null ? this.focusFacility() : null
+      const inspectedVillage = hv ?? (view.mode === 'normal' ? (view.selectedVillage ?? null) : null)
+      this.houses.setHover(inspectedVillage)
+      const dragOrig = view.dragOriginFacility ?? null
+      const dragTarg = view.dragTargetFacility ?? null
+      const fj = inspectedVillage === null ? this.focusFacility() : null
       // 겹쳐 보기에서는 길의 빛을 세우지 않는다(어느 배분의 운영 지소인지 하나로 정할 수 없다). 명판이 세 배분의 값을 말한다
       const lightOk = view.mode === 'normal' && !view.overlap
       this.paths.setFocus(lightOk ? fj : null)
+      this.paths.setDragFocus(lightOk ? dragOrig : null, lightOk ? dragTarg : null)
       this.clinics.setHover(fj)
-      if (hv !== null && lightOk) {
-        const reach = facilitiesReaching(this.model, hv, view.T)
-        this.paths.setVillage(hv, reach.filter((r) => view.alloc[r.j] > 0).map((r) => r.j), reach.filter((r) => view.alloc[r.j] <= 0).map((r) => r.j), now)
-      } else this.paths.setVillage(null, [], [], now)
-      this.updateTimeLabels(view, hv, fj)
+      if (inspectedVillage !== null && lightOk) {
+        const reach = facilitiesReaching(this.model, inspectedVillage, view.T)
+        let excess: { j: number; minutes: number } | null = null
+        if (reach.length === 0) {
+          const near = nearestFacility(this.model, inspectedVillage)
+          if (near.tenths <= 200) excess = { j: near.j, minutes: near.tenths / 10 }
+        }
+        this.paths.setVillage(
+          inspectedVillage,
+          reach.filter((r) => view.alloc[r.j] > 0).map((r) => r.j),
+          reach.filter((r) => view.alloc[r.j] <= 0).map((r) => r.j),
+          now,
+          excess,
+        )
+      } else this.paths.setVillage(null, [], [], now, null)
+      this.updateTimeLabels(view, inspectedVillage, fj)
     }
 
     if (this.houses.update(now, reduced)) {
@@ -1324,9 +1389,17 @@ export class StageController {
     if (view.mode !== 'normal') return
     const sc = this.data.scenario
     if (hv !== null) {
-      for (const { j, tenths } of facilitiesReaching(this.model, hv, view.T)) {
-        const el = this.div('stage-label time-label', `${sc.facilities[j].short} · ${roadMinutes(tenths)}`)
-        this.timeLabels.push({ el, pos: this.clinics.feet[j].clone().add(new THREE.Vector3(0, -0.05, 0.45)) })
+      const reach = facilitiesReaching(this.model, hv, view.T)
+      if (reach.length > 0) {
+        for (const { j, tenths } of reach) {
+          const el = this.div('stage-label time-label', `${sc.facilities[j].short} · ${roadMinutes(tenths)}`)
+          this.timeLabels.push({ el, pos: this.clinics.feet[j].clone().add(new THREE.Vector3(0, -0.05, 0.45)) })
+        }
+      } else {
+        const near = nearestFacility(this.model, hv)
+        const over = ((near.tenths - view.T * 10) / 10).toFixed(1)
+        const el = this.div('stage-label time-label is-excess', `${sc.facilities[near.j].short} · ${(near.tenths / 10).toFixed(1)} (+${over})`)
+        this.timeLabels.push({ el, pos: this.clinics.feet[near.j].clone().add(new THREE.Vector3(0, -0.05, 0.45)) })
       }
       return
     }
@@ -1404,7 +1477,7 @@ export class StageController {
       items.sort((a, b) => b.y - a.y)
       const bodies: Rect[] = []
       for (const it of items) {
-        const body = it.el.querySelector<HTMLElement>('.mk-head, .vpin > span')
+        const body = it.el.querySelector<HTMLElement>('.mk-head, .chip-head, .vpin > span')
         if (!body) continue
         const [w, h0] = this.measure(body)
         const h = h0 + 10
