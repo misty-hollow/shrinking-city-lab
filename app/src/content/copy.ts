@@ -216,7 +216,7 @@ export const ko = {
     title: '읍·면별 진료일',
     sortLow: '낮은 순',
     sortName: '이름순',
-    zeroVillages: (n: number) => `0일 마을 ${n}곳`,
+    zeroVillages: (n: number) => `주 1일 미만 마을 ${n}곳`,
   },
 
   controls: {
@@ -629,7 +629,7 @@ export const ko = {
     renderFailed: '이 브라우저에서는 결과 이미지를 만들 수 없어요.',
   },
 
-  noWebgl: '이 브라우저에서는 3D 지도를 그릴 수 없어요. 아래 지소 카드와 지표로 계속 플레이할 수 있어요.',
+  noWebgl: '이 브라우저에서는 3D 지도를 그릴 수 없어요. 지소 목록의 −·+ 단추와 지표로 계속 플레이할 수 있어요.',
   loading: '공주 지형 모형을 준비하고 있어요',
   loadError: '자료를 불러오지 못했어요. 페이지를 새로고침해 주세요.',
   crashed: '화면을 그리다 문제가 생겼어요. 페이지를 새로고침해 주세요.',
@@ -736,6 +736,7 @@ export const ko = {
       play: '첫 저녁 시작하기',
       jumpLab: '바로 실험실 열기',
       continueSaved: '이어서 하기',
+      newRunNote: '첫 저녁부터 다시 시작하면 지난 판의 확정 기록은 비워져요.',
       meta: '약 10~15분 · 데스크톱·태블릿 · 실제 공주시 자료',
     },
     chapters: {
@@ -759,7 +760,8 @@ export const ko = {
     act1: {
       eyebrow: '1막 · 지금의 열흘',
       title: '추가 없이, 지금의 10일만으로',
-      question: '가정 없이 실제 10일만 옮겨서 닿지 않는 주민을 1,500명 아래로 줄여 보세요.',
+      question: '가정 없이 실제 10일만 옮겨서 닿지 않는 주민을 1,500명 이하로 줄여 보세요.',
+      integerNote: '격주 진료(신풍 2.5일 · 탄천 1.5일)는 1막부터 하루 단위(2일 · 2일)로 맞췄어요. 합계는 그대로 10일이고, 비교 기준선은 실제 일정 그대로예요.',
       goalLabel: '닿지 않는 주민 1,500명 이하',
       tensionLabel: '현재 닿지 않는 주민',
       statusRemaining: (n: string) => `목표까지 ${n} 더 줄이기`,
@@ -768,8 +770,14 @@ export const ko = {
       confirm: '1막 배분 확정',
       debriefTitle: '지금의 10일로 본 공주의 한계',
       debriefBody: (zero: string, mean: string, cov3: string) =>
-        `실제 10일만으로 닿지 않는 주민을 ${zero}까지 줄였어요. 대신 평균 진료일은 ${mean}, 주 3일 이상 닿는 주민은 ${cov3}이에요. 넓게 펴면 얇아지고, 모으면 어둠이 남아요.`,
-      debriefBridge: '이제 실제 10일에 가상 5일을 더해 15일이 된다면 어떤 선택이 열리는지, 방금 만든 배분 위에서 이어서 실험해 봐요.',
+        `이 배분에서 닿지 않는 주민은 ${zero}, 평균 진료일은 ${mean}, 주 3일 이상 닿는 주민은 ${cov3}이에요. 넓게 펴면 얇아지고, 모으면 어둠이 남아요.`,
+      debriefVsReal: (zero: string, base: string, trend: string) =>
+        trend === 'less'
+          ? `지금 실제 일정(${base})보다 닿지 않는 주민이 줄어 ${zero}이 됐어요.`
+          : trend === 'more'
+            ? `지금 실제 일정(${base})보다 닿지 않는 주민이 늘어 ${zero}이 됐어요.`
+            : `닿지 않는 주민은 지금 실제 일정과 같은 ${zero}이에요.`,
+      debriefBridge: '이제 실제 10일에 가정 5일을 더해 15일이 된다면 어떤 선택이 열리는지, 방금 만든 배분 위에서 이어서 실험해 봐요.',
       toAct2: '2막 · 다섯 날 더하기',
     },
     act2: {
@@ -788,6 +796,7 @@ export const ko = {
       debriefToAct3: '3막 · 경계선 움직여 보기',
       debriefTitle: (name: string) => `${name} · 배분 기록`,
       debriefCarryNote: '다음 단계에서는 이 배분을 그대로 두고 불빛을 옮기며 기준이 바뀔 때 어떤 마을이 얻고 잃는지 보게 돼요.',
+      debriefLastNote: '세 배분을 모두 기록했어요. 3막에서는 배분을 그대로 두고, 닿는다고 보는 시간 기준(10 · 15 · 20분)만 바꿔 지도가 어떻게 달라지는지 살펴봐요.',
       debriefComparePrev: (prevN: number, better: number, worse: number) =>
         `직전 2-${prevN} 배분과 같은 15일이지만, 마을 ${better}곳은 하루 이상 늘고 ${worse}곳은 줄었어요.`,
     },
@@ -801,6 +810,8 @@ export const ko = {
       sourceM2: '2-2 보장형',
       sourceM3: '2-3 두꺼운형',
       sourceCurrent: '현재 실제 10일',
+      referenceNote: '아직 직접 확정하지 않은 갈래라 미리 계산된 참고 배분을 보여 주고 있어요.',
+      referenceTag: '참고 배분',
       diffNote: (z10: string, z15: string, z20: string) =>
         `같은 배분인데 닿지 않는 주민이 10분 ${z10} · 15분 ${z15} · 20분 ${z20}으로 달라져요.`,
       blindspot20: '15분 기준에서 닿지 않던 8개 마을(15.1~19.0분)도 20분 기준에서는 도로망으로 모두 이어져요.',
@@ -835,6 +846,7 @@ export const ko = {
         saveCompromise: '이 타협 배분 기록하기',
         loadFrom: '출발 배분 불러오기',
         startChallenge: '0.3%의 타협 도전하기',
+        wholeDaysHint: '15일을 하루 단위로 모두 놓았을 때만 기록할 수 있어요.',
       },
       toLab: '5막 · 공주 실험실 열기',
     },
@@ -855,6 +867,11 @@ export const ko = {
       slotsTitle: '내 실험 슬롯',
       slotSave: (k: string) => `${k} 저장`,
       slotLoad: (k: string) => `${k} 불러오기`,
+      slotLoadWith: (k: string, b: number) => `${k} 불러오기 (주 ${b}일)`,
+      budgetDec: '진료일 총량 하루 줄이기',
+      budgetInc: '진료일 총량 하루 늘리기',
+      overNote: (n: string) => `총량보다 ${n} 더 놓여 있어요. 지소에서 덜어 총량을 맞추면 배분 코드를 다시 만들 수 있어요.`,
+      compareBasis: (t: number) => `두 배분 모두 지금 기준 ${t}분으로 비교해요`,
       slotEmpty: '비어 있음',
       shareTitle: '공유 코드로 나란히 비교',
       shareHelp: '개인정보 없이 10개 지소의 진료일 숫자만 코드에 담겨요. 친구나 모둠의 코드를 붙여 넣으면 내 배분과 3D 지도에서 1:1로 겹쳐 볼 수 있어요.',
@@ -876,6 +893,9 @@ export const ko = {
       realLeft: (n: number) => `실제 ${n}일`,
       assumedLeft: (n: number) => `가정 ${n}일`,
       remaining: (n: string, b: number) => `남은 불빛 ${n}/${b}일`,
+      over: (n: string) => `총량보다 ${n} 많이 놓였어요`,
+      overHint: '지소를 눌러 −로 덜거나, 지소의 불빛을 이 칸으로 끌어 덜어 주세요',
+      blockedEmpty: '손에 남은 불빛이 없어요. 다른 지소를 눌러 −로 하루를 덜거나, 지소에서 지소로 불빛을 바로 끌어 옮겨 보세요.',
     },
     hud: {
       drawerOpen: '지표 · 읍·면',
@@ -884,6 +904,7 @@ export const ko = {
       notesCount: (n: number, total: number) => `관찰 노트 ${n}/${total}`,
       numericToggle: '숫자 예측',
       resetView: '처음 시점',
+      flatTitle: '지소별 진료일 조절',
     },
     villageCard: {
       title: '마을 경로 점검',
@@ -895,6 +916,8 @@ export const ko = {
       nearestLabel: '가장 가까운 지소',
       excessLine: (fac: string, mins: string, t: number, over: string) =>
         `${fac} · 도로망 ${mins}분 (${t}분 기준 +${over}분 초과)`,
+      overlapTitle: '세 배분에서 이 마을에 닿는 진료일 · 15분 기준',
+      overlapCat: (title: string) => `갈래 · ${title}`,
       structuralNote: (t: number) =>
         `지도의 산호빛 점선 구간만큼 ${t}분 기준을 넘어서기 때문에, 어떤 배분으로도 이 기준에서는 닿지 않아요.`,
     },

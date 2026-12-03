@@ -179,10 +179,10 @@
 .v2-hud-card {
   position: fixed;
   left: 20px;
-  top: 64px;
+  top: calc(var(--v2-topbar-h, 48px) + 16px);
   z-index: 14;
   width: 316px;
-  max-height: calc(100vh - 170px);
+  max-height: calc(100vh - var(--v2-topbar-h, 48px) - 122px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -311,6 +311,7 @@
 }
 
 .v2-tension-strip strong {
+  white-space: nowrap;
   color: var(--text);
   margin-left: 3px;
 }
@@ -737,7 +738,10 @@
 .village-card {
   position: fixed;
   right: 20px;
-  bottom: 96px;
+  /* 트레이가 차지한 아래 공간(App이 잰 --v2-tray-space) 위에 뜬다: 2단 트레이(≤960px)와도 겹치지 않게 */
+  bottom: calc(var(--v2-tray-space, 80px) + 12px);
+  max-height: calc(100vh - var(--v2-topbar-h, 48px) - var(--v2-tray-space, 80px) - 28px);
+  overflow-y: auto;
   z-index: 16;
   width: 310px;
   display: flex;
@@ -853,10 +857,10 @@
 .v2-reflection {
   position: fixed;
   right: 20px;
-  top: 64px;
+  top: calc(var(--v2-topbar-h, 48px) + 16px);
   z-index: 20;
   width: min(390px, calc(100vw - 40px));
-  max-height: calc(100vh - 84px);
+  max-height: calc(100vh - var(--v2-topbar-h, 48px) - 36px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -932,7 +936,7 @@
 .v2-drawer {
   position: fixed;
   right: 0;
-  top: 48px;
+  top: var(--v2-topbar-h, 48px);
   bottom: 0;
   z-index: 22;
   width: min(392px, calc(100vw - 24px));
@@ -1191,7 +1195,7 @@
 
 .v2-act4.is-sheet-mode {
   position: fixed;
-  inset: 48px 0 0 0;
+  inset: var(--v2-topbar-h, 48px) 0 0 0;
   z-index: 16;
   display: flex;
   flex-direction: column;
@@ -1200,7 +1204,7 @@
 
 .v2-act4-bar {
   position: fixed;
-  top: 56px;
+  top: calc(var(--v2-topbar-h, 48px) + 8px);
   left: 50%;
   translate: -50% 0;
   z-index: 19;
@@ -1474,7 +1478,7 @@
 /* 4막 겹쳐 보기 & 0.3% 타협(3D 무대 위 좌측 패널) */
 .v2-overlap-card,
 .v2-compromise-card {
-  top: 112px;
+  top: calc(var(--v2-topbar-h, 48px) + 64px);
   width: 332px;
 }
 
@@ -1860,5 +1864,211 @@
   }
   .tray-actions {
     justify-content: flex-end;
+  }
+}
+
+/* --- 1단계 안정화: 상단 막대 높이 변수 · 태블릿 터치 · WebGL 대체 목록 ----------------------- */
+
+.v2-app {
+  --v2-topbar-h: 48px;
+  --v2-tray-space: 80px;
+}
+
+/* 4막 겹쳐 보기·타협 카드는 하단 트레이 위에서 끝난다 */
+.v2-overlap-card,
+.v2-compromise-card {
+  max-height: calc(100vh - var(--v2-topbar-h, 48px) - 76px - var(--v2-tray-space, 80px));
+}
+
+/* 터치로 끄는 불씨: 손가락 위로 띄운 만큼 조금 크게 */
+.v2-drag-ember.is-touch {
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+}
+
+.ember-tray.is-over .tray-headline strong {
+  color: #ffb38a;
+}
+
+.v2-code-box.is-disabled code {
+  opacity: 0.55;
+}
+
+.v2-title-newrun {
+  margin: 6px 0 0;
+  color: rgba(238, 231, 218, 0.72);
+}
+
+.v2-integer-note {
+  margin: 0;
+  color: rgba(238, 231, 218, 0.72);
+}
+
+.v2-ref-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px dashed rgba(238, 231, 218, 0.45);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.v2-ref-note {
+  margin: 6px 0 0;
+  color: #ffd772;
+}
+
+/* 4막 겹쳐 보기에서 마을을 누르면: 세 배분의 닿는 진료일 */
+.village-card-overlap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.village-card-overlap ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.village-card-overlap li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.village-card-overlap li.is-zero .num {
+  color: #ff9a7a;
+}
+
+.village-card-overlap li.is-thick .num {
+  color: #ffd772;
+}
+
+.village-card-cat {
+  font-size: 13px;
+  color: #bdf3ea;
+}
+
+/* WebGL을 쓸 수 없을 때의 지소 목록(서→동) */
+.v2-flat-list {
+  position: fixed;
+  right: 20px;
+  top: calc(var(--v2-topbar-h, 48px) + 16px);
+  z-index: 15;
+  width: min(320px, calc(100vw - 40px));
+  max-height: calc(100vh - var(--v2-topbar-h, 48px) - var(--v2-tray-space, 80px) - 32px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid rgba(238, 231, 218, 0.18);
+  border-radius: 10px;
+  background: rgba(20, 24, 34, 0.94);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.v2-flat-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.v2-flat-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v2-flat-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 2px 4px;
+  border-bottom: 1px solid rgba(238, 231, 218, 0.08);
+}
+
+.v2-flat-list li.is-closed .v2-flat-value {
+  opacity: 0.6;
+}
+
+.v2-flat-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.v2-flat-name small {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.v2-flat-steps {
+  display: flex;
+  gap: 6px;
+}
+
+.v2-app.is-flat .stage-fallback {
+  max-width: min(420px, calc(100vw - 400px));
+}
+
+/* 태블릿(768~1199px)·굵은 포인터: 주요 터치 타깃을 40px 안팎으로 넓히고, 상단 막대는 줄바꿈을 허용한다 */
+@media (max-width: 1199px), (pointer: coarse) {
+  .v2-topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .v2-ch-btn,
+  .v2-tab-btn,
+  .v2-dial-btn,
+  .v2-ov-btn,
+  .v2-app .btn-small,
+  .v2-app .toggle.btn-small,
+  .v2-app .link-button {
+    min-height: 40px;
+  }
+  .v2-ch-btn,
+  .v2-tab-btn {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .v2-chips .chip-head {
+    min-height: 36px;
+    height: auto;
+  }
+  .v2-chips .chip-btn {
+    min-height: 36px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .chip-step,
+  .v2-flat-steps .chip-step {
+    width: 42px;
+    height: 42px;
+    font-size: 18px;
+  }
+  .village-card .btn-small,
+  .v2-drawer .btn-small {
+    min-width: 44px;
+  }
+}
+
+/* 2단으로 높아진 트레이(≤960px): 마을 점검 카드는 트레이 위, 왼쪽 카드는 트레이와 겹치지 않게 */
+@media (max-width: 960px) {
+  .village-card {
+    width: min(300px, calc(100vw - 360px));
+    min-width: 240px;
+  }
+  .v2-hud-card {
+    max-height: calc(100vh - var(--v2-topbar-h, 48px) - var(--v2-tray-space, 80px) - 32px);
   }
 }

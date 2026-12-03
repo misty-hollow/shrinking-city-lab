@@ -71,6 +71,11 @@ function allocNum(v: number): string {
   return Number.isInteger(v) ? String(v) : dec(v, 1)
 }
 
+/** 지소 배분값의 숫자만(단위 없이, 0 이하는 `0`): `3` / `2.5` / 베트남어 `2,5` */
+export function allocNumber(v: number): string {
+  return v <= 0 ? '0' : allocNum(v)
+}
+
 /** 지소 배분값: 정수는 그대로, 격주 평균(0.5)은 소수 1자리. `주 3일` / `주 2.5일` */
 export function allocDays(v: number): string {
   return perWeek(allocNum(v))

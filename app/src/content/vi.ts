@@ -219,7 +219,7 @@ export const vi: Copy = {
     title: 'Ngày khám theo xã',
     sortLow: 'Thấp trước',
     sortName: 'Theo tên',
-    zeroVillages: (k: number) => `${k} làng 0 ngày`,
+    zeroVillages: (k: number) => `${k} làng dưới 1 ngày/tuần`,
   },
 
   controls: {
@@ -582,7 +582,7 @@ export const vi: Copy = {
     cityCore: 'Trung tâm Gongju · ngoài mô hình',
   },
 
-  noWebgl: 'Trình duyệt này không vẽ được bản đồ 3D. Bạn vẫn chơi tiếp được bằng các thẻ trạm y tế và chỉ số bên dưới.',
+  noWebgl: 'Trình duyệt này không vẽ được bản đồ 3D. Bạn vẫn chơi tiếp được bằng nút − và + trong danh sách trạm y tế cùng các chỉ số.',
   loading: 'Đang chuẩn bị mô hình địa hình Gongju',
   loadError: 'Chưa tải được dữ liệu. Bạn hãy tải lại trang.',
   crashed: 'Có lỗi khi vẽ màn hình. Bạn hãy tải lại trang.',
@@ -683,6 +683,7 @@ export const vi: Copy = {
       sub: 'Khởi đầu từ 10 ngày khám thật mỗi tuần tại 10 trạm y tế, rồi đi qua năm buổi tối để tự tay cảm nhận sự đánh đổi của từng cách phân bổ.',
       play: 'Bắt đầu buổi tối đầu tiên',
       jumpLab: 'Mở phòng thí nghiệm',
+      newRunNote: 'Bắt đầu lại từ buổi tối đầu tiên sẽ xóa các ghi nhận của lượt chơi trước.',
       continueSaved: 'Chơi tiếp',
       meta: 'Khoảng 10–15 phút · Máy tính & Máy tính bảng · Dữ liệu thật Gongju',
     },
@@ -707,7 +708,8 @@ export const vi: Copy = {
     act1: {
       eyebrow: 'Màn 1 · Mười ngày hiện tại',
       title: 'Chỉ với 10 ngày thật',
-      question: 'Không thêm ngày giả định, chỉ dời 10 ngày thật để giảm số dân chưa tiếp cận xuống dưới 1.500 người.',
+      question: 'Không thêm ngày giả định, chỉ dời 10 ngày thật để giảm số dân chưa tiếp cận xuống tối đa 1.500 người.',
+      integerNote: 'Các trạm khám cách tuần (Sinpung 2,5 · Tancheon 1,5) được làm tròn thành ngày nguyên (2 · 2) từ Màn 1. Tổng vẫn là 10 ngày, còn mốc so sánh vẫn giữ lịch thật.',
       goalLabel: 'Số dân chưa tiếp cận ≤ 1.500 người',
       tensionLabel: 'Dân chưa tiếp cận hiện tại',
       statusRemaining: (n: string) => `Cần giảm thêm ${n}`,
@@ -716,7 +718,13 @@ export const vi: Copy = {
       confirm: 'Xác nhận phân bổ Màn 1',
       debriefTitle: 'Giới hạn của 10 ngày thật',
       debriefBody: (zero: string, mean: string, cov3: string) =>
-        `Chỉ với 10 ngày thật, số dân chưa tiếp cận giảm còn ${zero}. Mức trung bình là ${mean}, còn dân đạt từ 3 ngày/tuần là ${cov3}. Trải rộng thì mỏng, dồn lại thì còn vùng tối.`,
+        `Với phân bổ này, số dân chưa tiếp cận là ${zero}, mức trung bình là ${mean}, còn dân đạt từ 3 ngày/tuần là ${cov3}. Trải rộng thì mỏng, dồn lại thì còn vùng tối.`,
+      debriefVsReal: (zero: string, base: string, trend: string) =>
+        trend === 'less'
+          ? `Số dân chưa tiếp cận giảm còn ${zero}, ít hơn lịch thật (${base}).`
+          : trend === 'more'
+            ? `Số dân chưa tiếp cận tăng lên ${zero}, nhiều hơn lịch thật (${base}).`
+            : `Số dân chưa tiếp cận vẫn là ${zero}, bằng lịch thật.`,
       debriefBridge: 'Giờ hãy giữ nguyên cách chia này và thêm 5 ngày giả định để xem điều gì thay đổi.',
       toAct2: 'Màn 2 · Thêm năm ngày',
     },
@@ -736,6 +744,7 @@ export const vi: Copy = {
       debriefToAct3: 'Màn 3 · Đổi mốc thời gian',
       debriefTitle: (name: string) => `${name} · Đã ghi nhận`,
       debriefCarryNote: 'Sang bước tiếp theo, phân bổ này vẫn nằm nguyên trên bản đồ để bạn dời trực tiếp và thấy rõ làng nào được, làng nào mất.',
+      debriefLastNote: 'Đã ghi nhận cả ba phân bổ. Ở Màn 3, phân bổ được giữ nguyên, chỉ đổi mốc thời gian đường bộ (10 · 15 · 20 phút) để xem bản đồ thay đổi thế nào.',
       debriefComparePrev: (prevN: number, better: number, worse: number) =>
         `Cùng 15 ngày như 2-${prevN}, nhưng ${better} làng tăng ít nhất 1 ngày và ${worse} làng giảm ít nhất 1 ngày.`,
     },
@@ -749,6 +758,8 @@ export const vi: Copy = {
       sourceM2: '2-2 Bảo đảm tối thiểu',
       sourceM3: '2-3 Dày ngày khám',
       sourceCurrent: '10 ngày thật',
+      referenceNote: 'Bạn chưa tự xác nhận hướng này nên đây là phân bổ tham khảo đã tính sẵn.',
+      referenceTag: 'Phân bổ tham khảo',
       diffNote: (z10: string, z15: string, z20: string) =>
         `Cùng một phân bổ, nhưng dân chưa tiếp cận đổi từ ${z10} (10 phút) sang ${z15} (15 phút) và ${z20} (20 phút).`,
       blindspot20: 'Cả 8 làng ngoài mốc 15 phút (15,1–19,0 phút) đều kết nối được bằng đường bộ khi mở mốc lên 20 phút.',
@@ -783,6 +794,7 @@ export const vi: Copy = {
         saveCompromise: 'Lưu phân bổ thỏa hiệp',
         loadFrom: 'Bắt đầu từ phân bổ',
         startChallenge: 'Thử thách thỏa hiệp 0,3%',
+        wholeDaysHint: 'Chỉ lưu được khi đã đặt đủ 15 ngày theo ngày nguyên.',
       },
       toLab: 'Màn 5 · Mở phòng thí nghiệm',
     },
@@ -803,6 +815,11 @@ export const vi: Copy = {
       slotsTitle: 'Ô lưu thí nghiệm',
       slotSave: (k: string) => `Lưu ${k}`,
       slotLoad: (k: string) => `Mở ${k}`,
+      slotLoadWith: (k: string, b: number) => `Mở ${k} (${b} ngày/tuần)`,
+      budgetDec: 'Giảm tổng một ngày',
+      budgetInc: 'Tăng tổng một ngày',
+      overNote: (n: string) => `Đang đặt nhiều hơn tổng ${n}. Hãy bớt ngày ở các trạm cho khớp tổng để tạo lại mã phân bổ.`,
+      compareBasis: (t: number) => `Hai phân bổ đang được so sánh theo mốc ${t} phút hiện tại`,
       slotEmpty: 'Trống',
       shareTitle: 'So sánh bằng mã chia sẻ',
       shareHelp: 'Mã chỉ chứa 10 con số ngày khám, không lưu dữ liệu cá nhân. Dán mã của bạn cùng lớp để chồng hai phân bổ ngay trên bản đồ 3D.',
@@ -824,6 +841,9 @@ export const vi: Copy = {
       realLeft: (n: number) => `Thật ${n}n`,
       assumedLeft: (n: number) => `Giả định ${n}n`,
       remaining: (n: string, b: number) => `Còn lại ${n}/${b} ngày`,
+      over: (n: string) => `Vượt tổng ${n}`,
+      overHint: 'Chạm vào trạm rồi bấm −, hoặc kéo ánh sáng của trạm về ô này',
+      blockedEmpty: 'Trong tay không còn ánh sáng nào. Chạm vào trạm khác rồi bấm − để bớt một ngày, hoặc kéo ánh sáng thẳng từ trạm này sang trạm khác.',
     },
     hud: {
       drawerOpen: 'Chỉ số & Xã',
@@ -831,6 +851,7 @@ export const vi: Copy = {
       notes: 'Sổ quan sát',
       notesCount: (n: number, total: number) => `Sổ ${n}/${total}`,
       numericToggle: 'Dự báo số',
+      flatTitle: 'Chỉnh ngày khám từng trạm',
       resetView: 'Góc nhìn đầu',
     },
     villageCard: {
@@ -843,6 +864,8 @@ export const vi: Copy = {
       nearestLabel: 'Trạm gần nhất',
       excessLine: (fac: string, mins: string, t: number, over: string) =>
         `${fac} · ${mins} phút đường bộ (vượt mốc ${t} phút +${over} phút)`,
+      overlapTitle: 'Số ngày đến được làng này trong ba phân bổ · 15 phút',
+      overlapCat: (title: string) => `Nhóm · ${title}`,
       structuralNote: (t: number) =>
         `Đoạn nét đứt màu san hô vượt quá mốc ${t} phút nên không phân bổ nào chạm tới làng này ở mốc hiện tại.`,
     },

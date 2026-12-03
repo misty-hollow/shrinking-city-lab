@@ -8,6 +8,7 @@
 import { useState } from 'react'
 
 import { copy } from '../content/copy'
+import { getLang } from '../content/lang'
 import type { Manifest, Scenario } from '../data/types'
 import { type KpiKey, kpiDeltas, unreachableVillages, zeroVillages } from '../engine/compare'
 import { allocDays, dec, people, weekDays } from '../engine/format'
@@ -58,7 +59,7 @@ export function MetricsDrawer({
   const deltas = kpiDeltas(k, baseK)
   const emdOrder = scenario.emds
     .map((_, m) => m)
-    .sort((a, b) => (sortLow ? k.emdDays[a] - k.emdDays[b] || a - b : scenario.emds[a].name.localeCompare(scenario.emds[b].name, 'ko')))
+    .sort((a, b) => (sortLow ? k.emdDays[a] - k.emdDays[b] || a - b : scenario.emds[a].name.localeCompare(scenario.emds[b].name, getLang())))
 
   const explainOf = (key: KpiKey): string => {
     if (key === 'meanDays') return copy.kpi.explain.meanDays(T)
@@ -98,8 +99,13 @@ export function MetricsDrawer({
                 <div
                   key={d.key}
                   className={`drawer-kpi-row${isGoal ? ' is-goal' : ''}`}
-                  onMouseEnter={() => onEmphasis(emph)}
-                  onMouseLeave={() => onEmphasis(null)}
+                  // 가리키기 강조는 마우스만: 터치 탭 뒤에 강조가 붙어 남지 않게 한다(터치는 읍·면 단추 선택으로 본다)
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') onEmphasis(emph)
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === 'mouse') onEmphasis(null)
+                  }}
                 >
                   <div className="drawer-kpi-main">
                     <button
@@ -140,8 +146,12 @@ export function MetricsDrawer({
                   <button
                     type="button"
                     className={`drawer-emd-btn${isWorst ? ' is-worst' : ''}${isSel ? ' is-selected' : ''}`}
-                    onMouseEnter={() => onHoverEmd(m)}
-                    onMouseLeave={() => onHoverEmd(null)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') onHoverEmd(m)
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType === 'mouse') onHoverEmd(null)
+                    }}
                     onClick={() => onSelectEmd(isSel ? null : m)}
                   >
                     <span className="emd-row-name">

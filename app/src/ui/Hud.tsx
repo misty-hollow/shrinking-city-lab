@@ -79,7 +79,7 @@ function placeToasts(el: HTMLElement): void {
   for (const e of document.querySelectorAll('[data-occlude]')) if (shown(e)) blockers.push(box(e))
   for (const a of document.querySelectorAll<HTMLElement>('.stage-anchors .anchor')) {
     if (a.style.visibility === 'hidden' || a.classList.contains('is-occluded')) continue
-    for (const e of a.querySelectorAll('.mk-head, .mk-preview, .vpin > span, .marker-pop')) if (shown(e)) blockers.push(box(e))
+    for (const e of a.querySelectorAll('.mk-head, .chip-head, .chip-bar, .mk-preview, .vpin > span, .marker-pop')) if (shown(e)) blockers.push(box(e))
   }
   const o = clearOffset({ x: r.left, y: r.top, w: r.width, h: r.height }, blockers.filter((b) => b.w > 0 && b.h > 0), window.innerWidth, window.innerHeight)
   if (o.dx === 0 && o.dy === 0) return

@@ -21,7 +21,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { copy } from '../content/copy'
 import type { AppData, PolygonRings } from '../data/types'
 import { glyphSize } from '../engine/compare'
-import { allocDays, people, roadMinutes, weekDays } from '../engine/format'
+import { allocDays, dec, minUnit, people, roadMinutes, weekDays } from '../engine/format'
 import { type Model, type Threshold, facilitiesReaching, nearestFacility, tierOf, villagesReachedBy } from '../engine/kpi'
 import { ClinicLayer, CHAMBERS } from './clinics'
 import { EngravedLabels } from './engraved'
@@ -95,6 +95,8 @@ export interface StageView {
    * 있으면 villageDays는 셋 중 가장 낮은 값이고, 탑은 낮추고(한 배분의 진료일이 아니므로), 갈림 마을에 세 칸 기호를 띄운다.
    */
   overlap?: StageOverlap | null
+  /** 불씨를 끌고 있는가: 그동안 지도 끌기·확대 제스처를 막는다 */
+  dragging?: boolean
 }
 
 export interface StageOverlap {
@@ -201,6 +203,10 @@ export class StageController {
   private raf = 0
   private lastFrame = performance.now()
   private pointer: { x: number; y: number } | null = null
+  /** 지금 무대에 닿아 있는 포인터들(여러 손가락 제스처 판정) */
+  private readonly activePointers = new Set<number>()
+  /** 두 손가락 이상·취소된 제스처: 모두 뗄 때까지 탭(클릭)으로 보지 않는다 */
+  private gestureSuppressed = false
   private pointerMoved = false
   private downAt: { x: number; y: number } | null = null
   private stageHover: Pick = null
@@ -351,6 +357,8 @@ export class StageController {
     // 휠 = 확대·축소. 왼쪽 클릭(5 px 이하로 움직임)은 그대로 지소 선택·배치다(onPointerUp). 오른쪽 끌기의 브라우저 메뉴는
     // OrbitControls가 캔버스에서 막는다. 이동 범위(clampTarget)·거리 제한·앙각 제한은 그대로다.
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
+    // 태블릿: 한 손가락 = 평행 이동(마우스 왼쪽 끌기와 같게), 두 손가락 = 확대·축소와 돌리기
+    this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }
     this.controls.autoRotateSpeed = 0.5
     this.controls.addEventListener('change', () => this.clampTarget(this.controls))
     this.controls.addEventListener('start', () => {
@@ -371,6 +379,7 @@ export class StageController {
     el.addEventListener('pointerleave', this.onPointerLeave)
     el.addEventListener('pointerdown', this.onPointerDown)
     el.addEventListener('pointerup', this.onPointerUp)
+    el.addEventListener('pointercancel', this.onPointerCancel)
     el.addEventListener('dblclick', this.onDblClick)
     window.addEventListener('keydown', this.onInputKey, true)
     window.addEventListener('pointerdown', this.onInputPointer, true)
@@ -482,13 +491,19 @@ export class StageController {
     // 1) 새 빛의 순서: 그 계획대로 시각을 잡는다.
     const ev = view.event
     const fresh = ev && ev.plan.seq !== this.lastEventSeq
+    // 이번 갱신에서 빛 순서대로 점등 시각을 예약한 지소: 아래 2)의 일괄 갱신이 now로 덮어쓰지 않게 건너뛴다
+    const scheduled = new Set<number>()
     if (ev && fresh) {
       this.lastEventSeq = ev.plan.seq
       const plan = ev.plan
-      if (plan.kind === 'op' && plan.j !== null) this.clinics.setLevel(plan.j, view.alloc[plan.j], ev.t0 + plan.chamberMs)
-      else if (plan.kind === 'move' && plan.fromJ !== undefined && plan.fromJ !== null && plan.j !== null) {
+      if (plan.kind === 'op' && plan.j !== null) {
+        this.clinics.setLevel(plan.j, view.alloc[plan.j], ev.t0 + plan.chamberMs)
+        scheduled.add(plan.j)
+      } else if (plan.kind === 'move' && plan.fromJ !== undefined && plan.fromJ !== null && plan.j !== null) {
         this.clinics.setLevel(plan.fromJ, view.alloc[plan.fromJ], ev.t0)
         this.clinics.setLevel(plan.j, view.alloc[plan.j], ev.t0 + plan.chamberMs)
+        scheduled.add(plan.fromJ)
+        scheduled.add(plan.j)
       }
       if (!intro) {
         for (const a of plan.arrivals) {
@@ -505,7 +520,7 @@ export class StageController {
     this.data.scenario.facilities.forEach((_, j) => {
       const days = view.mode === 'intro-villages' ? 0 : view.alloc[j]
       if (!prev) this.clinics.setLevelNow(j, days)
-      else this.clinics.setLevel(j, days, now)
+      else if (!scheduled.has(j)) this.clinics.setLevel(j, days, now)
       this.clinics.setGhost(j, view.ghostAlloc ? view.ghostAlloc[j] : null)
     })
     for (let i = 0; i < this.model.nV; i++) {
@@ -543,6 +558,7 @@ export class StageController {
     this.rebuildWorst(view)
     this.rebuildHighlight(view.highlightEmd)
     this.updateEngraved(view)
+    this.controls.enabled = !view.dragging
     this.controls.autoRotate = (view.autoRotate || !!view.appreciate) && !reduced
     this.controls.autoRotateSpeed = view.appreciate ? 1.8 : 0.5
     if (view.celebrate !== undefined && view.celebrate !== this.lastCelebrate) {
@@ -711,6 +727,7 @@ export class StageController {
     el.removeEventListener('pointerleave', this.onPointerLeave)
     el.removeEventListener('pointerdown', this.onPointerDown)
     el.removeEventListener('pointerup', this.onPointerUp)
+    el.removeEventListener('pointercancel', this.onPointerCancel)
     el.removeEventListener('dblclick', this.onDblClick)
     window.removeEventListener('keydown', this.onInputKey, true)
     window.removeEventListener('pointerdown', this.onInputPointer, true)
@@ -1001,6 +1018,14 @@ export class StageController {
   // --- 입력 ------------------------------------------------------------------------
 
   private readonly onPointerMove = (e: PointerEvent): void => {
+    // 터치에는 가리키기(hover)가 없다: 손가락 아래 픽·툴팁을 띄우지 않아 마을 점검 카드와 겹치지 않게 한다
+    if (e.pointerType === 'touch') {
+      if (this.pointer) {
+        this.pointer = null
+        this.pointerMoved = true
+      }
+      return
+    }
     const r = this.renderer.domElement.getBoundingClientRect()
     this.pointer = { x: e.clientX - r.left, y: e.clientY - r.top }
     this.pointerMoved = true
@@ -1012,11 +1037,26 @@ export class StageController {
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    this.downAt = { x: e.clientX, y: e.clientY }
+    this.activePointers.add(e.pointerId)
+    // 두 손가락 이상이 함께 닿은 제스처(확대·돌리기)는 끝날 때까지 탭으로 보지 않는다
+    if (this.activePointers.size > 1) this.gestureSuppressed = true
+    this.downAt = this.gestureSuppressed ? null : { x: e.clientX, y: e.clientY }
+  }
+
+  private readonly onPointerCancel = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId)
+    this.downAt = null
+    this.gestureSuppressed = this.activePointers.size > 0
   }
 
   private readonly onPointerUp = (e: PointerEvent): void => {
-    if (!this.downAt) return
+    this.activePointers.delete(e.pointerId)
+    const suppressed = this.gestureSuppressed
+    if (this.activePointers.size === 0) this.gestureSuppressed = false
+    if (suppressed || !this.downAt) {
+      this.downAt = null
+      return
+    }
     const moved = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y)
     this.downAt = null
     if (moved > 5 || e.button !== 0) return
@@ -1239,9 +1279,15 @@ export class StageController {
     if (this.marks.flush()) this.dirty = true
 
     // 가장 불리한 읍·면 강조(6개 지표의 그 타일을 가리킬 때)
-    if (view?.emphasis === 'worst') {
+    if (view?.emphasis === 'worst' && !reduced) {
       this.worstMat.linewidth = 3.2 + 1.8 * (0.5 + 0.5 * Math.sin(now / 160))
       animating = true
+    } else if (view?.emphasis === 'worst') {
+      // 움직임 줄이기: 맥동 없이 굵은 선으로 고정
+      if (this.worstMat.linewidth !== 5) {
+        this.worstMat.linewidth = 5
+        this.dirty = true
+      }
     } else if (this.worstMat.linewidth !== 3.2) {
       this.worstMat.linewidth = 3.2
       this.dirty = true
@@ -1397,8 +1443,8 @@ export class StageController {
         }
       } else {
         const near = nearestFacility(this.model, hv)
-        const over = ((near.tenths - view.T * 10) / 10).toFixed(1)
-        const el = this.div('stage-label time-label is-excess', `${sc.facilities[near.j].short} · ${(near.tenths / 10).toFixed(1)} (+${over})`)
+        const over = dec((near.tenths - view.T * 10) / 10, 1)
+        const el = this.div('stage-label time-label is-excess', `${sc.facilities[near.j].short} · ${minUnit(dec(near.tenths / 10, 1))} (+${minUnit(over)})`)
         this.timeLabels.push({ el, pos: this.clinics.feet[near.j].clone().add(new THREE.Vector3(0, -0.05, 0.45)) })
       }
       return

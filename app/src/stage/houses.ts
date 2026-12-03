@@ -639,7 +639,8 @@ export class HouseLayer {
     const wasMarking = this.marksLive
     this.marksLive = marking
     if (marking && !reduced) animating = true
-    const pulse = this.emphasis === 'thick' ? 0.75 + 0.25 * Math.sin(now / 170) : 1
+    // 주 3일 이상 강조의 맥동은 움직임 줄이기에서 멈춘다(밝기는 그대로)
+    const pulse = this.emphasis === 'thick' && !reduced ? 0.75 + 0.25 * Math.sin(now / 170) : 1
     const focusMode = this.focus.size > 0
     for (let i = 0; i < this.anim.length; i++) {
       const a = this.anim[i]
@@ -710,7 +711,7 @@ export class HouseLayer {
         this.haloFocus.glow.setXY(k, foc ? 0.26 : 0, foc ? 0.85 * Math.max(0.6, norm) : 0)
       }
     }
-    if (this.emphasis === 'thick') animating = true
+    if (this.emphasis === 'thick' && !reduced) animating = true
     if (touched || animating) {
       this.aState.needsUpdate = true
       this.aInfo.needsUpdate = true

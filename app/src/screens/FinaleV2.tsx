@@ -11,7 +11,7 @@ import { copy } from '../content/copy'
 import type { Geometry, Landscape, Manifest, Scenario } from '../data/types'
 import { type Overlap, overlapCategories, zeroVillages } from '../engine/compare'
 import { checkCompromise15 } from '../engine/compromise'
-import { allocShort, people, weekDays } from '../engine/format'
+import { allocShort, missionDays, people, weekDays } from '../engine/format'
 import { type Kpis, type Model, computeKpis } from '../engine/kpi'
 import { chipOf, type FinaleResults, finaleLead } from './Finale'
 import type { Hillshade } from '../stage/hillshade'
@@ -30,6 +30,8 @@ interface Props {
   compromiseAlloc: readonly number[] | null
   liveAlloc: readonly number[]
   liveK15: Kpis
+  /** 15일을 하루 단위로 정확히 채우고 세 목표를 모두 넘었는가(카드·트레이·리듀서 공통 판정, App) */
+  compromiseReady: boolean
   currentAlloc: readonly number[]
   currentK15: Kpis
   scenario: Scenario
@@ -349,7 +351,7 @@ export function FinaleV2(p: Props) {
       )}
 
       {p.tab === 'compromise' && (
-        <aside className={`v2-hud-card v2-compromise-card${compCheck.allOk ? ' is-achieved' : ''}`} data-occlude>
+        <aside className={`v2-hud-card v2-compromise-card${p.compromiseReady ? ' is-achieved' : ''}`} data-occlude>
           <div className="v2-hud-top">
             <span className="v2-eyebrow">{copy.v2.act4.tabs.compromise}</span>
             <span className="v2-badge-pair">
@@ -363,12 +365,12 @@ export function FinaleV2(p: Props) {
           <ul className="v2-check-list num">
             <li className={compCheck.meanOk ? 'is-pass' : ''}>
               <span>{copy.v2.act4.compromise.checkMean}</span>
-              <strong>{weekDays(p.liveK15.meanDays)}</strong>
+              <strong>{missionDays(p.liveK15.meanDays, compCheck.targets.mean)}</strong>
             </li>
             <li className={compCheck.worstOk ? 'is-pass' : ''}>
               <span>{copy.v2.act4.compromise.checkWorst}</span>
               <strong>
-                {scenario.emds[p.liveK15.worstEmd].name} {weekDays(p.liveK15.worstEmdDays)}
+                {scenario.emds[p.liveK15.worstEmd].name} {missionDays(p.liveK15.worstEmdDays, compCheck.targets.worst)}
               </strong>
             </li>
             <li className={compCheck.cov3Ok ? 'is-pass' : ''}>
@@ -377,7 +379,9 @@ export function FinaleV2(p: Props) {
             </li>
           </ul>
 
-          {compCheck.allOk && (
+          {compCheck.allOk && !p.compromiseReady && <p className="small v2-code-err">{copy.v2.act4.compromise.wholeDaysHint}</p>}
+
+          {p.compromiseReady && (
             <div className="v2-comp-found">
               <strong>{copy.v2.act4.compromise.foundTitle}</strong>
               <p className="small">{copy.v2.act4.compromise.foundBody}</p>

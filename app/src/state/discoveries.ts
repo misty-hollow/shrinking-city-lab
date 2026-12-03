@@ -8,7 +8,7 @@
 import type { Landscape, Scenario } from '../data/types'
 import { total } from '../engine/allocation'
 import { checkCompromise15 } from '../engine/compromise'
-import { type Kpis, type Model, type Threshold, computeKpis } from '../engine/kpi'
+import type { Kpis, Model, Threshold } from '../engine/kpi'
 import { unreachableVillages } from '../engine/compare'
 
 export type DiscoveryId =
@@ -66,6 +66,11 @@ export interface DiscoveryContext {
   inspectedEmd: number | null
   /** 지금까지 눌러 본 기준 시간들 */
   triedThresholds: ReadonlySet<Threshold>
+  /**
+   * 지금 지도의 배분을 플레이어가 직접 만들었는가(기본 true). 3막에서 아직 확정하지 않은 갈래의 참고 배분이나
+   * 4막 결과 화면처럼 보여 주기만 하는 배분이면 false: 배분 모양으로 여는 노트(1·3·4·6·7)는 열지 않는다.
+   */
+  playerMade?: boolean
 }
 
 /** 현재 상태에서 새로 충족된 관찰 노트 ID들을 돌려준다(이미 열린 것은 제외). */
@@ -76,52 +81,58 @@ export function evaluateDiscoveries(ctx: DiscoveryContext, unlocked: ReadonlySet
   }
 
   const { scenario, model, landscape, alloc, budget, T, k } = ctx
+  const made = ctx.playerMade !== false
   const sum = Math.round(total(alloc) * 10) / 10
   const banpoF = scenario.facilities.findIndex((f) => f.id === 'banpo')
   const banpoE = scenario.emds.findIndex((e) => e.id === 'banpo')
 
   // 1) 산 너머의 섬, 반포면: 반포 지소에 불을 켜거나, 반포면을 직접 점검했을 때
-  if ((banpoF >= 0 && alloc[banpoF] >= 1) || (banpoE >= 0 && ctx.inspectedEmd === banpoE)) {
+  if ((made && banpoF >= 0 && alloc[banpoF] >= 1) || (banpoE >= 0 && ctx.inspectedEmd === banpoE)) {
     add('banpo_island')
   }
 
   // 2) 15분 지도가 닿지 않는 8개 마을: 15분에서 바닥(865명) 도달 OR 사각지대 8개 마을 중 하나를 클릭해 점검
   const blind15 = unreachableVillages(model, 15)
   const blind15Pop = blind15.reduce((s, i) => s + model.pop[i], 0)
-  if ((T === 15 && k.zeroPop <= blind15Pop) || (ctx.inspectedVillage !== null && blind15.includes(ctx.inspectedVillage))) {
+  if ((made && T === 15 && k.zeroPop <= blind15Pop) || (ctx.inspectedVillage !== null && blind15.includes(ctx.inspectedVillage))) {
     add('eight_blindspots')
   }
 
   // 3) 똑같이 나눠도 평균은 낮아진다: 10일을 모든 10개 지소에 1일씩 고르게 놓았을 때
-  if (budget === 10 && Math.abs(sum - 10) < 1e-6 && alloc.every((v) => v >= 1)) {
+  if (made && budget === 10 && Math.abs(sum - 10) < 1e-6 && alloc.every((v) => v >= 1)) {
     add('equal_paradox')
   }
 
-  // 4) 면 경계를 넘는 진료의 빛: 어느 지소는 0일인데 그 읍·면 평균이 1.5일 이상일 때
+  // 4) 면 경계를 넘는 진료의 빛: 자기 지소가 0일인데 그 읍·면 평균이 1.5일 이상일 때.
+  //    지금 실제 10일 배분에서도 유구·우성·사곡이 이미 그렇기 때문에, 플레이어가 직접 만든 장면일 때만 연다:
+  //    (a) 실제 일정에서 운영하던 지소를 플레이어가 0일로 비웠거나, (b) 그 0일 읍·면을 직접 눌러 점검했을 때.
   if (sum >= 5) {
+    const real = scenario.current_allocation
     for (let j = 0; j < scenario.facilities.length; j++) {
       if (alloc[j] > 0) continue
       const m = scenario.emds.findIndex((e) => e.id === scenario.facilities[j].emd)
-      if (m >= 0 && k.emdDays[m] >= 1.5) {
+      if (m < 0 || k.emdDays[m] < 1.5) continue
+      const turnedOff = made && (real[j] ?? 0) > 0
+      const inspected = ctx.inspectedEmd === m || (ctx.inspectedVillage !== null && scenario.villages[ctx.inspectedVillage]?.emd === scenario.emds[m].id)
+      if (turnedOff || inspected) {
         add('neighbor_spillover')
         break
       }
     }
   }
 
-  // 5) 10분의 절벽, 20분의 온기: 10·15·20분 기준을 모두 체험했을 때
-  if (ctx.triedThresholds.has(10) && ctx.triedThresholds.has(15) && ctx.triedThresholds.has(20)) {
+  // 5) 10분의 절벽, 20분의 온기: 지소에 1일 이상 놓인 배분으로 10·15·20분 기준을 모두 체험했을 때(빈 지도 제외)
+  if (sum >= 1 && ctx.triedThresholds.has(10) && ctx.triedThresholds.has(15) && ctx.triedThresholds.has(20)) {
     add('threshold_cliff')
   }
 
-  // 6) 0.3%의 좁은 문: B=15, T=15에서 세 목표를 동시에 넘겼을 때
-  if (budget === 15 && Math.abs(sum - 15) < 1e-6) {
-    const k15 = T === 15 ? k : computeKpis(model, alloc, 15)
-    if (checkCompromise15(k15, landscape).allOk) add('compromise_03')
+  // 6) 0.3%의 좁은 문: 15분 화면에서 15일을 하루 단위로 모두 놓아 세 목표를 동시에 넘겼을 때
+  if (made && T === 15 && budget === 15 && Math.abs(sum - 15) < 1e-6 && alloc.every((v) => Number.isInteger(v))) {
+    if (checkCompromise15(k, landscape).allOk) add('compromise_03')
   }
 
-  // 7) 20일이 되어도 남는 어둠: 실험실에서 20일을 모두 배치했을 때
-  if (budget === 20 && Math.abs(sum - 20) < 1e-6) {
+  // 7) 20일이 되어도 남는 어둠: 실험실에서 20일을 모두 놓아 15분 기준 닿지 않는 주민이 바닥(8개 마을)까지 줄었을 때
+  if (made && budget === 20 && Math.abs(sum - 20) < 1e-6 && T === 15 && k.zeroPop <= blind15Pop) {
     add('twenty_day_limit')
   }
 

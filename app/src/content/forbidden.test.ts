@@ -49,8 +49,9 @@ const FORBIDDEN = [
 const src = resolve(__dirname, '..')
 
 function uiFiles(): string[] {
-  const out: string[] = [join(src, 'content', 'copy.ts')]
-  for (const dir of ['screens', 'ui', 'stage']) {
+  // v2 코드 전체(App, 상태·관찰 노트·공유 코드, 결과 이미지)도 함께 검사한다. 금지어 목록은 그대로다
+  const out: string[] = [join(src, 'content', 'copy.ts'), join(src, 'App.tsx')]
+  for (const dir of ['screens', 'ui', 'stage', 'state', 'share']) {
     for (const f of readdirSync(join(src, dir))) {
       if (/\.(tsx|ts)$/.test(f) && !f.includes('.test.')) out.push(join(src, dir, f))
     }

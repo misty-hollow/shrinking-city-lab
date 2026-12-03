@@ -225,7 +225,7 @@ export const en: Copy = {
     title: 'Clinic days by district',
     sortLow: 'Lowest first',
     sortName: 'By name',
-    zeroVillages: (k: number) => `${villages(k)} at 0 days`,
+    zeroVillages: (k: number) => `${villages(k)} under 1 day/wk`,
   },
 
   controls: {
@@ -588,7 +588,7 @@ export const en: Copy = {
     cityCore: 'Gongju city center · outside the model',
   },
 
-  noWebgl: 'This browser can’t draw the 3D map. You can keep playing with the clinic cards and metrics below.',
+  noWebgl: 'This browser can’t draw the 3D map. You can keep playing with the − and + buttons in the clinic list and the metrics.',
   loading: 'Preparing the Gongju terrain model',
   loadError: 'The data didn’t load. Please refresh the page.',
   crashed: 'Something went wrong while drawing the screen. Please refresh the page.',
@@ -689,6 +689,7 @@ export const en: Copy = {
       sub: 'Start from Gongju’s real 10 weekly clinic days across 10 branch clinics, then spend five evenings exploring the trade-offs by hand.',
       play: 'Start Evening One',
       jumpLab: 'Open Lab Directly',
+      newRunNote: 'Starting from the first evening clears the records of your previous run.',
       continueSaved: 'Continue',
       meta: 'About 10–15 min · Desktop & Tablet · Real Gongju data',
     },
@@ -713,7 +714,8 @@ export const en: Copy = {
     act1: {
       eyebrow: 'Act 1 · Today’s Ten Days',
       title: 'With Only the Real 10 Days',
-      question: 'Move only the real 10 days—with no assumed extra days—to cut unreached residents below 1,500.',
+      question: 'Move only the real 10 days—with no assumed extra days—to bring unreached residents to 1,500 or fewer.',
+      integerNote: 'The every-other-week clinics (Sinpung 2.5 · Tancheon 1.5) are set to whole days (2 · 2) from Act 1. The total stays 10 days, and the comparison baseline keeps the real schedule.',
       goalLabel: 'Unreached residents 1,500 or fewer',
       tensionLabel: 'Unreached residents now',
       statusRemaining: (n: string) => `${n} more to reach`,
@@ -722,7 +724,13 @@ export const en: Copy = {
       confirm: 'Confirm Act 1 Layout',
       debriefTitle: 'What Ten Real Days Can and Cannot Reach',
       debriefBody: (zero: string, mean: string, cov3: string) =>
-        `With only the real 10 days, unreached residents fell to ${zero}. Average access is ${mean}, and ${cov3} receive 3+ days/wk. Spreading wide thins coverage; concentrating leaves gaps.`,
+        `In this layout, ${zero} are unreached, average access is ${mean}, and ${cov3} receive 3+ days/wk. Spreading wide thins coverage; concentrating leaves gaps.`,
+      debriefVsReal: (zero: string, base: string, trend: string) =>
+        trend === 'less'
+          ? `Unreached residents fell to ${zero}, down from the real schedule (${base}).`
+          : trend === 'more'
+            ? `Unreached residents rose to ${zero}, up from the real schedule (${base}).`
+            : `Unreached residents stay at ${zero}, the same as the real schedule.`,
       debriefBridge: 'Next, keep your layout and see what opens up when 5 assumed days join the 10 real days.',
       toAct2: 'Act 2 · Add Five Assumed Days',
     },
@@ -742,6 +750,7 @@ export const en: Copy = {
       debriefToAct3: 'Act 3 · Move the Threshold',
       debriefTitle: (name: string) => `${name} · Recorded`,
       debriefCarryNote: 'In the next lens, you keep this layout on the map and shift days directly to feel who gains and who loses.',
+      debriefLastNote: 'All three layouts are recorded. In Act 3 the layout stays as it is and only the road-time cutoff (10 · 15 · 20 min) changes, so you can see how the map shifts.',
       debriefComparePrev: (prevN: number, better: number, worse: number) =>
         `Using the same 15 days as 2-${prevN}, ${better} villages gained at least 1 day and ${worse} lost at least 1 day.`,
     },
@@ -755,6 +764,8 @@ export const en: Copy = {
       sourceM2: '2-2 Floor',
       sourceM3: '2-3 Thick',
       sourceCurrent: 'Real 10 days',
+      referenceNote: 'You have not confirmed this lens yourself yet, so a precomputed reference layout is shown.',
+      referenceTag: 'Reference layout',
       diffNote: (z10: string, z15: string, z20: string) =>
         `Same allocation, different cutoff: unreached residents shift from ${z10} (10 min) to ${z15} (15 min) to ${z20} (20 min).`,
       blindspot20: 'Even the 8 villages beyond 15 min (15.1–19.0 min) connect by road once the cutoff moves to 20 min.',
@@ -789,6 +800,7 @@ export const en: Copy = {
         saveCompromise: 'Record Compromise Layout',
         loadFrom: 'Start from layout',
         startChallenge: 'Try 0.3% Compromise',
+        wholeDaysHint: 'You can record it only when all 15 days are placed as whole days.',
       },
       toLab: 'Act 5 · Open Gongju Lab',
     },
@@ -809,6 +821,11 @@ export const en: Copy = {
       slotsTitle: 'Saved slots',
       slotSave: (k: string) => `Save ${k}`,
       slotLoad: (k: string) => `Load ${k}`,
+      slotLoadWith: (k: string, b: number) => `Load ${k} (${b} days/wk)`,
+      budgetDec: 'One day less in total',
+      budgetInc: 'One day more in total',
+      overNote: (n: string) => `${n} more than the total are placed. Take days back from clinics to match the total, and the layout code returns.`,
+      compareBasis: (t: number) => `Both layouts are compared at the current ${t}-min cutoff`,
       slotEmpty: 'Empty',
       shareTitle: 'Compare by Share Code',
       shareHelp: 'Only the 10 clinic day counts are encoded, with zero personal data. Paste a classmate’s code to overlay both layouts on the 3D map.',
@@ -830,6 +847,9 @@ export const en: Copy = {
       realLeft: (n: number) => `Real ${n}d`,
       assumedLeft: (n: number) => `Assumed ${n}d`,
       remaining: (n: string, b: number) => `Remaining ${n}/${b}d`,
+      over: (n: string) => `${n} over the total`,
+      overHint: 'Tap a clinic and use −, or drag a clinic’s light back here',
+      blockedEmpty: 'No light left in your hand. Tap another clinic and use − to free a day, or drag light straight from clinic to clinic.',
     },
     hud: {
       drawerOpen: 'Metrics & Districts',
@@ -837,6 +857,7 @@ export const en: Copy = {
       notes: 'Field Notes',
       notesCount: (n: number, total: number) => `Notes ${n}/${total}`,
       numericToggle: 'Numeric Preview',
+      flatTitle: 'Clinic days by clinic',
       resetView: 'Reset View',
     },
     villageCard: {
@@ -849,6 +870,8 @@ export const en: Copy = {
       nearestLabel: 'Nearest branch clinic',
       excessLine: (fac: string, mins: string, t: number, over: string) =>
         `${fac} · ${mins} min by road (+${over} min over ${t} min)`,
+      overlapTitle: 'Days reaching this village in the three layouts · 15 min',
+      overlapCat: (title: string) => `Group · ${title}`,
       structuralNote: (t: number) =>
         `The coral dashed stretch lies past the ${t}-min cutoff, so no allocation can reach this village under this threshold.`,
     },

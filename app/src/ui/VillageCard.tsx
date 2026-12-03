@@ -9,7 +9,7 @@
 
 import { copy } from '../content/copy'
 import type { Scenario } from '../data/types'
-import { allocDays, people, roadMinutes, weekDays } from '../engine/format'
+import { allocDays, dec, people, roadMinutes, weekDays } from '../engine/format'
 import { type Model, type Threshold, facilitiesReaching, nearestFacility } from '../engine/kpi'
 
 interface Props {
@@ -19,15 +19,20 @@ interface Props {
   T: Threshold
   alloc: readonly number[]
   villageDays: number
+  /**
+   * 4막 겹쳐 보기: 한 배분이 아니라 세 미션 결과를 함께 보여 준다(갈래 이름 + 배분마다 15분 기준 닿는 진료일).
+   * 있으면 지소 목록의 진료일은 숨기고 도로망 시간만 보여 준다.
+   */
+  overlap?: { catTitle: string; rows: readonly { label: string; days: number }[] } | null
   onClose(): void
 }
 
-export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDays, onClose }: Props) {
+export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDays, overlap, onClose }: Props) {
   const v = scenario.villages[villageIndex]
   const emd = scenario.emds.find((e) => e.id === v.emd)
   const reach = facilitiesReaching(model, villageIndex, T)
   const nearest = reach.length === 0 ? nearestFacility(model, villageIndex) : null
-  const excessMin = nearest ? ((nearest.tenths - T * 10) / 10).toFixed(1) : null
+  const excessMin = nearest ? dec((nearest.tenths - T * 10) / 10, 1) : null
 
   return (
     <aside className="village-card" role="region" aria-label={`${v.name} ${copy.v2.villageCard.title}`} data-occlude>
@@ -42,11 +47,26 @@ export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDa
         </button>
       </div>
 
-      <div className="village-card-access num">
-        <span className={villageDays >= 3 ? 'is-thick' : villageDays >= 1 ? 'is-mid' : 'is-zero'}>
-          {copy.v2.villageCard.access(weekDays(villageDays))}
-        </span>
-      </div>
+      {overlap ? (
+        <div className="village-card-overlap num">
+          <span className="small">{copy.v2.villageCard.overlapTitle}</span>
+          <strong className="village-card-cat">{copy.v2.villageCard.overlapCat(overlap.catTitle)}</strong>
+          <ul>
+            {overlap.rows.map((r) => (
+              <li key={r.label} className={r.days >= 3 ? 'is-thick' : r.days >= 1 ? 'is-mid' : 'is-zero'}>
+                <span>{r.label}</span>
+                <span className="num">{weekDays(r.days)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="village-card-access num">
+          <span className={villageDays >= 3 ? 'is-thick' : villageDays >= 1 ? 'is-mid' : 'is-zero'}>
+            {copy.v2.villageCard.access(weekDays(villageDays))}
+          </span>
+        </div>
+      )}
 
       {reach.length > 0 ? (
         <div className="village-card-list">
@@ -56,10 +76,10 @@ export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDa
               const f = scenario.facilities[r.j]
               const d = alloc[r.j]
               return (
-                <li key={f.id} className={d > 0 ? 'is-on' : 'is-off'}>
+                <li key={f.id} className={overlap || d > 0 ? 'is-on' : 'is-off'}>
                   <span>{f.name}</span>
                   <span className="num">
-                    {roadMinutes(r.tenths)} · {d > 0 ? allocDays(d) : copy.facility.closed}
+                    {overlap ? roadMinutes(r.tenths) : `${roadMinutes(r.tenths)} · ${d > 0 ? allocDays(d) : copy.facility.closed}`}
                   </span>
                 </li>
               )
@@ -75,7 +95,7 @@ export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDa
               <strong className="num">
                 {copy.v2.villageCard.excessLine(
                   scenario.facilities[nearest.j].name,
-                  (nearest.tenths / 10).toFixed(1),
+                  dec(nearest.tenths / 10, 1),
                   T,
                   excessMin,
                 )}

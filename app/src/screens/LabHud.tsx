@@ -13,8 +13,8 @@ import { useState } from 'react'
 
 import { copy } from '../content/copy'
 import type { Scenario } from '../data/types'
-import { villageChangeCounts } from '../engine/compare'
-import { people, weekDays } from '../engine/format'
+import { overBudget } from '../engine/allocation'
+import { allocShort, people, weekDays } from '../engine/format'
 import { type Kpis, type Model, type Threshold, computeKpis } from '../engine/kpi'
 import type { CampaignState, CompareCodeState, LabGhost, SlotKey } from '../state/campaign'
 import { MAX_LAB_BUDGET, MIN_LAB_BUDGET, decodeShareCode, encodeShareCode, shareLinkFor } from '../state/shareCode'
@@ -40,7 +40,10 @@ export function LabHud(p: Props) {
   const [codeError, setCodeError] = useState(false)
   const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null)
 
-  const myCode = encodeShareCode(state.budget, state.T, state.alloc)
+  // 총량보다 많이 놓인 배분은 코드로 만들 수 없다(decode가 거부) — 총량을 맞출 때까지 복사를 막는다
+  const overDays = overBudget(state.alloc, state.budget)
+  const isOver = overDays > 0
+  const myCode = isOver ? '' : encodeShareCode(state.budget, state.T, state.alloc)
 
   const doCopy = async (text: string, key: 'code' | 'link') => {
     try {
@@ -62,9 +65,19 @@ export function LabHud(p: Props) {
     p.onCompareCode({ code: dec.canonical, budget: dec.budget, T: dec.T, alloc: dec.alloc })
   }
 
+  // 1:1 비교: 같은 기준 시간(state.T)에서 마을별 실제 진료일 차이를 그대로 센다(0.5일 차이도 포함)
   const compareK = state.compareCode ? computeKpis(model, state.compareCode.alloc, state.T) : null
-  const compareDiff = compareK ? villageChangeCounts(liveK, compareK) : null
-  const compareSame = compareDiff ? model.nV - compareDiff.better - compareDiff.worse : 0
+  let higher = 0
+  let lower = 0
+  if (compareK) {
+    for (let i = 0; i < model.nV; i++) {
+      const a = liveK.villageDays[i]
+      const b = compareK.villageDays[i]
+      if (a - b > 1e-6) higher++
+      else if (b - a > 1e-6) lower++
+    }
+  }
+  const compareSame = compareK ? model.nV - higher - lower : 0
 
   return (
     <aside className="v2-hud-card v2-lab-card" data-occlude>
@@ -87,7 +100,7 @@ export function LabHud(p: Props) {
               className="btn btn-small"
               disabled={state.budget <= MIN_LAB_BUDGET}
               onClick={() => p.onBudget(state.budget - 1)}
-              aria-label="-1"
+              aria-label={copy.v2.act5.budgetDec}
             >
               −
             </button>
@@ -97,7 +110,7 @@ export function LabHud(p: Props) {
               className="btn btn-small"
               disabled={state.budget >= MAX_LAB_BUDGET}
               onClick={() => p.onBudget(state.budget + 1)}
-              aria-label="+1"
+              aria-label={copy.v2.act5.budgetInc}
             >
               +
             </button>
@@ -179,7 +192,7 @@ export function LabHud(p: Props) {
                   {copy.v2.act5.slotSave(k)}
                 </button>
                 <button type="button" className="btn btn-small" disabled={!slot} onClick={() => p.onLoadSlot(k)}>
-                  {slot ? `${k} (${slot.budget}d)` : copy.v2.act5.slotEmpty}
+                  {slot ? copy.v2.act5.slotLoadWith(k, slot.budget) : copy.v2.act5.slotEmpty}
                 </button>
               </div>
             )
@@ -192,15 +205,16 @@ export function LabHud(p: Props) {
         <span className="small">{copy.v2.act5.shareTitle}</span>
         <p className="small v2-share-help">{copy.v2.act5.shareHelp}</p>
 
-        <div className="v2-code-box">
-          <code className="mono">{myCode}</code>
-          <button type="button" className="btn btn-small" onClick={() => void doCopy(myCode, 'code')}>
+        <div className={`v2-code-box${isOver ? ' is-disabled' : ''}`}>
+          <code className="mono">{isOver ? '—' : myCode}</code>
+          <button type="button" className="btn btn-small" disabled={isOver} onClick={() => void doCopy(myCode, 'code')}>
             {copiedKey === 'code' ? copy.v2.act5.copied : copy.v2.act5.copyCode}
           </button>
-          <button type="button" className="btn btn-small" onClick={() => void doCopy(shareLinkFor(myCode), 'link')}>
+          <button type="button" className="btn btn-small" disabled={isOver} onClick={() => void doCopy(shareLinkFor(myCode), 'link')}>
             {copiedKey === 'link' ? copy.v2.act5.copied : copy.v2.act5.copyLink}
           </button>
         </div>
+        {isOver && <p className="small v2-code-err">{copy.v2.act5.overNote(allocShort(overDays))}</p>}
 
         <div className="v2-compare-input">
           <input
@@ -234,10 +248,11 @@ export function LabHud(p: Props) {
           )}
         </div>
         {codeError && <p className="small v2-code-err">{copy.v2.act5.compareInvalid}</p>}
-        {state.compareCode && compareDiff && (
-          <p className="v2-compare-summary num">
-            {copy.v2.act5.compareSummary(state.compareCode.code, compareDiff.better, compareDiff.worse, compareSame)}
-          </p>
+        {state.compareCode && compareK && (
+          <>
+            <p className="v2-compare-summary num">{copy.v2.act5.compareSummary(state.compareCode.code, higher, lower, compareSame)}</p>
+            <p className="small">{copy.v2.act5.compareBasis(state.T)}</p>
+          </>
         )}
       </div>
     </aside>

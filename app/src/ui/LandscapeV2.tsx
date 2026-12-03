@@ -10,7 +10,8 @@
  * - 전문 용어 대신 쉬운 평어 범례로 설명한다.
  */
 
-import { useState } from 'react'
+import type React from 'react'
+import { useRef, useState } from 'react'
 
 import { copy } from '../content/copy'
 import type { LandscapeCombo, Scenario } from '../data/types'
@@ -39,6 +40,23 @@ interface Props {
 export function LandscapeV2({ combo, scenario, points }: Props) {
   const [axis, setAxis] = useState<AxisMode>('meanWorst')
   const [tip, setTip] = useState<string | null>(null)
+  // 마우스는 가리키면 바로, 터치·펜은 눌러서 보고 같은 점을 다시 눌러 닫는다(태블릿에는 가리키기가 없다)
+  const lastPointer = useRef<string>('mouse')
+  const tipHandlers = (text: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      lastPointer.current = e.pointerType
+    },
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') setTip(text)
+    },
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') setTip(null)
+    },
+    onClick: () => {
+      if (lastPointer.current === 'mouse') setTip(text)
+      else setTip((cur) => (cur === text ? null : text))
+    },
+  })
 
   const W = 540
   const H = 330
@@ -160,7 +178,7 @@ export function LandscapeV2({ combo, scenario, points }: Props) {
           ))}
 
         {frontPts.map((f, k) => (
-          <g key={`f${k}`} onMouseEnter={() => setTip(tipOf(copy.debrief.legendFront, f))} onMouseLeave={() => setTip(null)}>
+          <g key={`f${k}`} {...tipHandlers(tipOf(copy.debrief.legendFront, f))}>
             <circle cx={sx(getX(f))} cy={sy(getY(f))} r="11" fill="transparent" />
             <circle cx={sx(getX(f))} cy={sy(getY(f))} r="5" fill={GROUND} stroke="#EEE7DA" strokeWidth="1.8" />
           </g>
@@ -173,7 +191,7 @@ export function LandscapeV2({ combo, scenario, points }: Props) {
           const alignEnd = cx > W - 95
           const dy = cy < m.t + 26 ? 18 : -11
           return (
-            <g key={pt.id} onMouseEnter={() => setTip(tipOf(pt.label, pt))} onMouseLeave={() => setTip(null)}>
+            <g key={pt.id} {...tipHandlers(tipOf(pt.label, pt))}>
               <circle cx={cx} cy={cy} r="14" fill="transparent" />
               {pt.kind === 'current' ? (
                 <path d={`M ${cx} ${cy - 7} l 7 7 l -7 7 l -7 -7 Z`} fill={GROUND} stroke={col} strokeWidth="2.2" />

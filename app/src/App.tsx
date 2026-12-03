@@ -6,7 +6,18 @@
  * - 미리보기는 공간 단서(길의 빛 + 마을 윤곽)만 먼저 보여 주고, 정확한 수치는 놓은 뒤 확인한다(숫자 미리보기는 실험실 토글).
  */
 
-import { Component, type MutableRefObject, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  Component,
+  type MutableRefObject,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 
 import { lightCues } from './audio/cues'
 import { sound } from './audio/sound'
@@ -18,12 +29,12 @@ import type { AppData } from './data/types'
 import { canDecrement, canIncrement, canTransfer, decrement, increment, remaining, total, transfer } from './engine/allocation'
 import { type KpiKey, overlapCategories } from './engine/compare'
 import { checkCompromise15 } from './engine/compromise'
-import { dayCount, people } from './engine/format'
+import { allocDays, dayCount, people, weekDays } from './engine/format'
 import { type Kpis, type Threshold, buildModel, computeKpis, emdShareAtLeast } from './engine/kpi'
 import { DataLimits } from './screens/DataLimits'
 import { FinaleV2 } from './screens/FinaleV2'
 import { LabHud } from './screens/LabHud'
-import { MobileNotice } from './screens/Mobile'
+import { MobileNotice, RotateNotice } from './screens/Mobile'
 import { type Hillshade, buildHillshade } from './stage/hillshade'
 import { EMBER_MS, MOVE_EMBER_MS, planMove, planOp, planThreshold } from './stage/lightPlan'
 import { Stage, type StageHandle } from './stage/Stage'
@@ -37,7 +48,9 @@ import {
   type LabGhost,
   type V2Screen,
   campaignReducer,
+  fillsBudget,
   initialCampaignState,
+  isCompromiseShape,
   nextAct2Mission,
 } from './state/campaign'
 import { type DiscoveryId, evaluateDiscoveries, loadDiscoveries, saveDiscoveries } from './state/discoveries'
@@ -47,6 +60,7 @@ import { ClinicChips } from './ui/ClinicChips'
 import { Act1Hud, Act2Hud, Act3Hud, PrologueHud, ReflectionOverlay, TitleOverlay, V2TopBar } from './ui/CampaignHud'
 import { EmberTray } from './ui/EmberTray'
 import { FieldNotesDrawer } from './ui/FieldNotesDrawer'
+import { FlatClinicList } from './ui/FlatClinicList'
 import { type EmberHandle, EmberLayer, type Toast, Toasts, useAudioUnlock } from './ui/Hud'
 import type { Pop } from './ui/Markers'
 import { MetricsDrawer } from './ui/MetricsDrawer'
@@ -57,8 +71,14 @@ import { useSettled } from './ui/useLight'
 import { VillageCard } from './ui/VillageCard'
 
 const PHONE_MAX_H = 500
+/** 세로로 세운 태블릿 안내(폭 768~1099, 세로가 더 김) */
+const ROTATE_MAX_W = 1100
 const TOAST_MS = 3400
 const POP_MS = 1850
+/** 전시 모드(?kiosk=1) 무입력 복귀 시간(2026-11-14 결정, 설계안 5-1) */
+const IDLE_MS = 90_000
+/** 터치로 끌 때 불씨를 손가락 위로 띄우는 거리(손가락에 가리지 않게) */
+const TOUCH_LIFT_PX = 34
 
 function useWindowSize(): { w: number; h: number } {
   const [s, setS] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
@@ -108,6 +128,8 @@ export function App() {
 
   const { w: width, h: height } = useWindowSize()
   const coarse = useCoarsePointer()
+  // 세로로 세운 태블릿 안내(닫으면 이 접속 동안 다시 띄우지 않는다)
+  const [rotateDismissed, setRotateDismissed] = useState(false)
 
   useEffect(() => {
     loadAppData()
@@ -145,6 +167,7 @@ export function App() {
   return (
     <CrashBoundary>
       <GameV2 key={lang} data={shown} width={width} height={height} lang={lang} onLang={changeLang} resumeRef={resumeRef} />
+      {height > width && width < ROTATE_MAX_W && !rotateDismissed && <RotateNotice onDismiss={() => setRotateDismissed(true)} />}
     </CrashBoundary>
   )
 }
@@ -167,6 +190,9 @@ class CrashBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 
 interface DragState {
+  /** 이 드래그를 시작한 포인터(다른 손가락의 움직임·놓기는 무시한다) */
+  pointerId: number
+  pointerType: string
   source: 'tray' | 'clinic'
   fromJ: number | null
   assumed: boolean
@@ -252,6 +278,15 @@ function GameV2({
   const [drag, setDrag] = useState<DragState | null>(null)
   const [unlockedNotes, setUnlockedNotes] = useState<DiscoveryId[]>(() => loadDiscoveries())
   const [hillshade, setHillshade] = useState<Hillshade | null>(null)
+  const [webglFailed, setWebglFailed] = useState(false)
+  /** 스크린리더 라이브 영역 문장(조작 결과·기준 변경·관찰 노트) */
+  const [live, setLive] = useState('')
+  const appRef = useRef<HTMLDivElement>(null)
+  /** 왼쪽 카드의 오른쪽 끝(px). 좁은 화면에서 3D 섬이 카드 뒤로 깔리지 않게 무대 왼쪽 여백으로 쓴다 */
+  const [leftCardRight, setLeftCardRight] = useState(0)
+  const [topbarH, setTopbarH] = useState(48)
+  // 전시 모드는 주소에 ?kiosk=1을 붙였을 때만 켠다(2026-11-14 사용자 결정). 일반 접속·수업에서는 진행이 사라지지 않는다
+  const kiosk = useMemo(() => new URLSearchParams(window.location.search).get('kiosk') === '1', [])
 
   const addToast = useCallback((text: string, tone: Toast['tone'] = 'same') => {
     const id = toastIdRef.current++
@@ -292,7 +327,16 @@ function GameV2({
     }
   }, [state.screen, shareOpen, hillshade, hm, geometry, data.terrain])
 
-  // 관찰 노트 자동 발견 판정
+  // 관찰 노트 자동 발견 판정.
+  // 지금 지도의 배분을 플레이어가 직접 만들었는가: 조작 가능한 화면이거나, 3막에서 확정한 갈래(또는 현재 실제 10일)를 볼 때만.
+  // 3막의 아직 확정하지 않은 갈래(참고 배분)·4막 결과 화면의 배분으로는 배분 모양 노트를 열지 않는다.
+  const playerMade =
+    state.screen === 'prologue' ||
+    state.screen === 'act1' ||
+    state.screen === 'act2' ||
+    state.screen === 'act5' ||
+    (state.screen === 'act4' && state.act4Tab === 'compromise') ||
+    (state.screen === 'act3' && (state.act3Source === 'current' || Boolean(state.results[state.act3Source])))
   const triedSet = useMemo(() => new Set<Threshold>(state.triedThresholds), [state.triedThresholds])
   const unlockedSet = useMemo(() => new Set<DiscoveryId>(unlockedNotes), [unlockedNotes])
 
@@ -310,6 +354,7 @@ function GameV2({
         inspectedVillage: selectedVillage,
         inspectedEmd: selectedEmd,
         triedThresholds: triedSet,
+        playerMade,
       },
       unlockedSet,
     )
@@ -321,8 +366,9 @@ function GameV2({
       for (const id of newly) {
         addToast(copy.v2.notes.unlockedToast(copy.v2.notes.items[id].title), 'gain')
       }
+      setLive(newly.map((id) => copy.v2.notes.unlockedToast(copy.v2.notes.items[id].title)).join(' '))
     }
-  }, [state.screen, state.alloc, state.budget, state.T, liveK, selectedVillage, selectedEmd, triedSet, unlockedSet, unlockedNotes, scenario, model, landscape, addToast])
+  }, [state.screen, state.alloc, state.budget, state.T, liveK, selectedVillage, selectedEmd, triedSet, unlockedSet, unlockedNotes, scenario, model, landscape, addToast, playerMade])
 
   // 조작 가능 여부
   const interactive =
@@ -379,7 +425,7 @@ function GameV2({
     sound.play('deny', { pan: stageRef.current?.clinicPan(j) ?? 0 })
     window.setTimeout(() => setDenied((cur) => (cur?.key === key ? null : cur)), 280)
     if (dir > 0 && remaining(state.alloc, state.budget) < 1) {
-      addToast(copy.world.preview.blockedEmpty, 'same')
+      addToast(copy.v2.tray.blockedEmpty, 'same')
     }
   }, [state.alloc, state.budget, addToast])
 
@@ -414,8 +460,9 @@ function GameV2({
       dispatch({ type: 'INC', j, prologueUidang: uidangIdx, prologueBanpo: banpoIdx })
       triggerLanding(j)
       pushPopFromDiff(j, liveK, afterK, 1)
+      setLive(copy.live(scenario.facilities[j].short, allocDays(next[j]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
-    [state.alloc, state.budget, state.T, model, liveK, reduced, uidangIdx, banpoIdx, triggerDenied, triggerLanding, pushPopFromDiff],
+    [state.alloc, state.budget, state.T, model, scenario, liveK, reduced, uidangIdx, banpoIdx, triggerDenied, triggerLanding, pushPopFromDiff],
   )
 
   const doDec = useCallback(
@@ -439,8 +486,9 @@ function GameV2({
       )
       dispatch({ type: 'DEC', j })
       pushPopFromDiff(j, liveK, afterK, -1)
+      setLive(copy.live(scenario.facilities[j].short, next[j] <= 0 ? copy.facility.closed : allocDays(next[j]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
-    [state.alloc, state.T, model, liveK, reduced, triggerDenied, pushPopFromDiff],
+    [state.alloc, state.T, model, scenario, liveK, reduced, triggerDenied, pushPopFromDiff],
   )
 
   const doMove = useCallback(
@@ -473,8 +521,9 @@ function GameV2({
       setSelectedFacility(toJ)
       triggerLanding(toJ)
       pushPopFromDiff(toJ, liveK, afterK, 1)
+      setLive(copy.live(scenario.facilities[toJ].short, allocDays(next[toJ]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
-    [state.alloc, state.T, model, liveK, reduced, uidangIdx, banpoIdx, triggerDenied, triggerLanding, pushPopFromDiff],
+    [state.alloc, state.T, model, scenario, liveK, reduced, uidangIdx, banpoIdx, triggerDenied, triggerLanding, pushPopFromDiff],
   )
 
   const doThreshold = useCallback(
@@ -493,38 +542,53 @@ function GameV2({
         'light',
       )
       dispatch({ type: 'SET_THRESHOLD', T })
+      setLive(copy.liveThreshold(T, weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
     [state.T, state.alloc, model, liveK, reduced],
   )
 
-  // 포인터 드래그 전역 처리(마우스·태블릿 터치 공통)
+  // 포인터 드래그 전역 처리(마우스·태블릿 터치 공통).
+  // - 드래그를 시작한 포인터(pointerId)만 따른다: 두 번째 손가락의 움직임·놓기·취소는 무시한다.
+  // - 리스너는 드래그가 시작될 때 한 번만 걸고(매 pointermove마다 다시 걸지 않는다) 최신 상태·동작은 ref로 읽는다.
+  // - 트레이 위에 있으면 지소 이동보다 트레이 회수(하루 덜기)가 먼저다(미리보기와 놓기 모두).
+  const dragRef = useRef<DragState | null>(null)
+  dragRef.current = drag
+  const dragActionsRef = useRef({ doInc, doDec, doMove })
+  dragActionsRef.current = { doInc, doDec, doMove }
+  const dragPointerId = drag ? drag.pointerId : null
   useEffect(() => {
-    if (!drag) return
-    const onMove = (e: PointerEvent) => {
-      const targetJ = stageRef.current?.clinicAtScreen(e.clientX, e.clientY, 58) ?? null
+    if (dragPointerId === null) return
+    const hitAt = (x: number, y: number): { targetJ: number | null; overTray: boolean } => {
       let overTray = false
       if (trayRef.current) {
         const r = trayRef.current.getBoundingClientRect()
-        overTray = e.clientX >= r.left - 16 && e.clientX <= r.right + 16 && e.clientY >= r.top - 28 && e.clientY <= r.bottom + 16
+        overTray = x >= r.left - 16 && x <= r.right + 16 && y >= r.top - 28 && y <= r.bottom + 16
       }
-      setDrag((cur) => (cur ? { ...cur, x: e.clientX, y: e.clientY, targetJ, overTray } : null))
+      const targetJ = overTray ? null : (stageRef.current?.clinicAtScreen(x, y, 58) ?? null)
+      return { targetJ, overTray }
+    }
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== dragPointerId) return
+      const hit = hitAt(e.clientX, e.clientY)
+      setDrag((cur) => (cur && cur.pointerId === e.pointerId ? { ...cur, x: e.clientX, y: e.clientY, ...hit } : cur))
     }
     const onUp = (e: PointerEvent) => {
-      const targetJ = stageRef.current?.clinicAtScreen(e.clientX, e.clientY, 58) ?? null
-      let overTray = false
-      if (trayRef.current) {
-        const r = trayRef.current.getBoundingClientRect()
-        overTray = e.clientX >= r.left - 16 && e.clientX <= r.right + 16 && e.clientY >= r.top - 28 && e.clientY <= r.bottom + 16
-      }
-      if (drag.source === 'tray' && targetJ !== null) {
-        doInc(targetJ)
-      } else if (drag.source === 'clinic' && drag.fromJ !== null) {
-        if (targetJ !== null && targetJ !== drag.fromJ) doMove(drag.fromJ, targetJ)
-        else if (overTray) doDec(drag.fromJ)
+      if (e.pointerId !== dragPointerId) return
+      const d = dragRef.current
+      const { targetJ, overTray } = hitAt(e.clientX, e.clientY)
+      const act = dragActionsRef.current
+      if (d && d.source === 'tray' && targetJ !== null) {
+        act.doInc(targetJ)
+      } else if (d && d.source === 'clinic' && d.fromJ !== null) {
+        if (overTray) act.doDec(d.fromJ)
+        else if (targetJ !== null && targetJ !== d.fromJ) act.doMove(d.fromJ, targetJ)
       }
       setDrag(null)
     }
-    const onCancel = () => setDrag(null)
+    const onCancel = (e: PointerEvent) => {
+      if (e.pointerId !== dragPointerId) return
+      setDrag(null)
+    }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
@@ -533,7 +597,7 @@ function GameV2({
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
     }
-  }, [drag, doInc, doDec, doMove])
+  }, [dragPointerId])
 
   // 키보드 단축키(Ctrl+Z 되돌리기 · R 시점 초기화 · Esc 닫기)
   useEffect(() => {
@@ -543,7 +607,7 @@ function GameV2({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         if (interactive && state.history.length > 0) {
           e.preventDefault()
-          dispatch({ type: 'UNDO' })
+          dispatch({ type: 'UNDO', prologueUidang: uidangIdx, prologueBanpo: banpoIdx })
         }
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault()
@@ -561,7 +625,7 @@ function GameV2({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [interactive, state.history.length, drag, limitsOpen, shareOpen, selectedVillage, selectedFacility, notesOpen, metricsOpen])
+  }, [interactive, state.history.length, drag, limitsOpen, shareOpen, selectedVillage, selectedFacility, notesOpen, metricsOpen, uidangIdx, banpoIdx])
 
   // 막 이동 시 카메라·선택 상태 정리
   const clearTransient = useCallback(() => {
@@ -580,7 +644,7 @@ function GameV2({
       if (target === 'title') dispatch({ type: 'GO_TITLE', current: scenario.current_allocation })
       else if (target === 'prologue') dispatch({ type: 'START_PROLOGUE', current: scenario.current_allocation })
       else if (target === 'act1') dispatch({ type: 'ENTER_ACT1', current: scenario.current_allocation })
-      else if (target === 'act2') dispatch({ type: 'ENTER_ACT2', mission: state.act2Mission })
+      else if (target === 'act2') dispatch({ type: 'ENTER_ACT2', mission: state.act2Mission, current: scenario.current_allocation })
       else if (target === 'act3')
         dispatch({ type: 'ENTER_ACT3', current: scenario.current_allocation, referenceM2: landscape.missions.m2.reference.x })
       else if (target === 'act4') dispatch({ type: 'ENTER_ACT4' })
@@ -624,9 +688,14 @@ function GameV2({
   }, [interactive, drag, hoverChip, state.alloc, state.budget, state.T, model, liveK.villageDays])
 
   // 선택적 숫자 미리보기(실험실 / 토글 켠 경우만)
+  // 가리키기가 없는 터치에서는 눌러 고른 지소(조절 바가 열린 칩)의 다음 조작을 미리 보여 준다
+  const numericTarget = useMemo<{ j: number; dir: 1 | -1 } | null>(
+    () => hoverChip ?? (selectedFacility !== null ? { j: selectedFacility, dir: rem >= 1 ? 1 : -1 } : null),
+    [hoverChip, selectedFacility, rem],
+  )
   const numericPreviewInfo = useMemo<PreviewInfo | null>(() => {
-    if (!state.numericPreview || !interactive || !hoverChip || drag) return null
-    const { j, dir } = hoverChip
+    if (!state.numericPreview || !interactive || !numericTarget || drag) return null
+    const { j, dir } = numericTarget
     const ok = allowedFor(j)
     const allowed = dir > 0 ? ok.inc : ok.dec
     const reason = !allowed ? (dir > 0 ? (rem < 1 ? 'empty' : 'max') : 'none') : null
@@ -640,9 +709,9 @@ function GameV2({
       fac: scenario.facilities[j].short,
       allowed,
       reason,
-      text: copy.world.preview,
+      text: { ...copy.world.preview, blockedEmpty: copy.v2.tray.blockedEmpty },
     })
-  }, [state.numericPreview, interactive, hoverChip, drag, allowedFor, rem, model, state.T, state.alloc, liveK, scenario.facilities])
+  }, [state.numericPreview, interactive, numericTarget, drag, allowedFor, rem, model, state.T, state.alloc, liveK, scenario.facilities])
 
   // 기준선 & 유령 탑 계산
   const labCompareK = useMemo(
@@ -702,6 +771,7 @@ function GameV2({
       celebrate: celebrateSeq,
       preview: spatialPreview,
       keyPan: !limitsOpen && !shareOpen && !isAct4Sheet,
+      dragging: Boolean(drag),
       overlap: isAct4Overlap
         ? {
             cat: overlapData.cat,
@@ -743,12 +813,14 @@ function GameV2({
   )
 
   const stageInsets = useMemo(() => {
-    const top = 56
+    const top = Math.max(56, topbarH + 8)
     const bottom = interactive ? 92 : 20
-    const left = state.screen === 'title' ? Math.min(440, Math.round(width * 0.36)) : width >= 1120 ? 330 : 16
+    // 1120px 미만에서도 왼쪽 카드가 떠 있으면 그 오른쪽 끝까지를 여백으로 본다(섬이 카드 뒤로 깔리지 않게)
+    const left =
+      state.screen === 'title' ? Math.min(440, Math.round(width * 0.36)) : width >= 1120 ? 330 : leftCardRight > 0 ? leftCardRight + 12 : 16
     const right = metricsOpen || notesOpen || state.debrief ? Math.min(400, Math.round(width * 0.32)) : 16
     return { left, right, top, bottom }
-  }, [state.screen, state.debrief, interactive, width, metricsOpen, notesOpen])
+  }, [state.screen, state.debrief, interactive, width, metricsOpen, notesOpen, leftCardRight, topbarH])
 
   const layoutKey = `${state.screen}:${state.act4Tab}:${metricsOpen ? 1 : 0}:${notesOpen ? 1 : 0}:${state.debrief ? 1 : 0}:${width}x${height}`
 
@@ -832,12 +904,101 @@ function GameV2({
 
   const showChips = state.screen !== 'title' && !isAct4Sheet
   const showTray = interactive && state.screen !== 'prologue'
+  const trayShown = showTray || (state.screen === 'prologue' && !state.prologueDone)
+
+  // 「0.3%의 타협」: 15일을 하루 단위로 정확히 채우고 세 목표를 모두 넘을 때만 성공·기록(카드·트레이·리듀서 공통)
+  const compromiseAllOk = checkCompromise15(liveK15, landscape).allOk
+  const compromiseReady = isCompromiseShape(state.alloc) && compromiseAllOk
+  const saveCompromise = useCallback(() => {
+    if (!compromiseReady) return
+    sound.play('goal')
+    setCelebrateSeq((s) => s + 1)
+    dispatch({ type: 'SAVE_COMPROMISE', check: (x) => checkCompromise15(computeKpis(model, x, 15), landscape).allOk })
+    addToast(copy.v2.act4.compromise.foundTitle, 'gain')
+  }, [compromiseReady, model, landscape, addToast])
+
+  // 타이틀의 [이어서 하기]: 지난 판의 확정 기록이나 막 이동이 남아 있을 때
+  const hasProgress = Boolean(state.resumeScreen || state.act1Alloc || state.compromiseAlloc || Object.keys(state.results).length > 0)
+
+  // 상단 막대 높이(줄바꿈 포함)·트레이가 차지하는 아래 공간·왼쪽 카드 끝을 재서 CSS 변수와 무대 여백에 반영한다
+  useLayoutEffect(() => {
+    const root = appRef.current
+    if (!root) return
+    const measure = () => {
+      const bar = root.querySelector<HTMLElement>('.v2-topbar')
+      const tray = root.querySelector<HTMLElement>('.ember-tray')
+      const card = root.querySelector<HTMLElement>('.v2-hud-card')
+      const h = Math.round(bar?.getBoundingClientRect().height ?? 48) || 48
+      root.style.setProperty('--v2-topbar-h', `${h}px`)
+      setTopbarH((prev) => (prev === h ? prev : h))
+      const tr = tray?.getBoundingClientRect()
+      const traySpace = tr && tr.height > 0 ? Math.max(0, Math.round(window.innerHeight - tr.top)) : 8
+      root.style.setProperty('--v2-tray-space', `${traySpace}px`)
+      const cr = card?.getBoundingClientRect()
+      const right = cr && cr.width > 0 && cr.left < window.innerWidth / 2 ? Math.round(cr.right) : 0
+      setLeftCardRight((prev) => (Math.abs(prev - right) > 2 ? right : prev))
+    }
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (ro) {
+      for (const sel of ['.v2-topbar', '.ember-tray', '.v2-hud-card']) {
+        const el = root.querySelector(sel)
+        if (el) ro.observe(el)
+      }
+    }
+    window.addEventListener('resize', measure)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [layoutKey, trayShown, state.act3Source, selectedVillage])
+
+  // 전시 모드(?kiosk=1): 90초 동안 입력이 없으면 타이틀과 처음 상태로 돌아간다(결과·1막 기록·슬롯·드래그·서랍·대화상자 모두)
+  const resetForKiosk = useCallback(() => {
+    clearTransient()
+    setMetricsOpen(false)
+    setNotesOpen(false)
+    setLimitsOpen(false)
+    setShareOpen(false)
+    setToasts([])
+    setPops([])
+    setEmphasis(null)
+    setHoverEmd(null)
+    setStageEvent(null)
+    setLive('')
+    setUnlockedNotes([])
+    saveDiscoveries([])
+    dispatch({ type: 'RESET_ALL', current: scenario.current_allocation })
+  }, [clearTransient, scenario.current_allocation])
+  const idleRef = useRef({ reset: resetForKiosk, needed: false })
+  idleRef.current = {
+    reset: resetForKiosk,
+    needed:
+      state.screen !== 'title' || hasProgress || metricsOpen || notesOpen || limitsOpen || shareOpen || unlockedNotes.length > 0,
+  }
+  useEffect(() => {
+    if (!kiosk) return
+    const fire = () => {
+      if (idleRef.current.needed) idleRef.current.reset()
+    }
+    let timer = window.setTimeout(fire, IDLE_MS)
+    const bump = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(fire, IDLE_MS)
+    }
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
+    for (const ev of events) window.addEventListener(ev, bump, { passive: true })
+    return () => {
+      window.clearTimeout(timer)
+      for (const ev of events) window.removeEventListener(ev, bump)
+    }
+  }, [kiosk])
 
   const trayPrimary = useMemo(() => {
     if (state.screen === 'act1') {
       return {
         label: copy.v2.act1.confirm,
-        disabled: rem > 0.01,
+        disabled: !fillsBudget(state.alloc, 10),
         hint: rem > 0.01 ? copy.world.finishHint(Math.ceil(rem)) : undefined,
         action: confirmAct1,
       }
@@ -846,29 +1007,24 @@ function GameV2({
       const n = state.act2Mission === 'm1' ? 1 : state.act2Mission === 'm2' ? 2 : 3
       return {
         label: copy.v2.act2.confirm(n),
-        disabled: rem > 0.01,
+        disabled: !fillsBudget(state.alloc, 15),
         hint: rem > 0.01 ? copy.world.finishHint(Math.ceil(rem)) : undefined,
         action: confirmAct2,
       }
     }
     if (state.screen === 'act4' && state.act4Tab === 'compromise') {
-      const compOk = rem <= 0.01 && checkCompromise15(liveK15, landscape).allOk
       return {
         label: copy.v2.act4.compromise.saveCompromise,
-        disabled: !compOk,
-        action: () => {
-          sound.play('goal')
-          setCelebrateSeq((s) => s + 1)
-          dispatch({ type: 'SAVE_COMPROMISE' })
-          addToast(copy.v2.act4.compromise.foundTitle, 'gain')
-        },
+        disabled: !compromiseReady,
+        hint: compromiseAllOk && !compromiseReady ? copy.v2.act4.compromise.wholeDaysHint : undefined,
+        action: saveCompromise,
       }
     }
     return null
-  }, [state.screen, state.act2Mission, state.act4Tab, rem, liveK15, landscape])
+  }, [state.screen, state.act2Mission, state.act4Tab, state.alloc, rem, compromiseReady, compromiseAllOk, saveCompromise])
 
   return (
-    <div className={`v2-app screen-${state.screen}`}>
+    <div ref={appRef} className={`v2-app screen-${state.screen}${webglFailed ? ' is-flat' : ''}`}>
       <Stage
         ref={stageRef}
         data={data}
@@ -884,8 +1040,9 @@ function GameV2({
         }}
         onClick={handleStageClick}
         onDoubleClick={handleStageDoubleClick}
+        onFailed={() => setWebglFailed(true)}
         anchors={
-          showChips ? (
+          showChips && !webglFailed ? (
             <ClinicChips
               scenario={scenario}
               order={order}
@@ -910,11 +1067,11 @@ function GameV2({
               onInc={doInc}
               onDec={doDec}
               onDenied={triggerDenied}
-              onStartDragFromClinic={(j, x, y) => {
+              onStartDragFromClinic={(j, x, y, pointerId, pointerType) => {
                 sound.play('dragPickup', { pan: stageRef.current?.clinicPan(j) ?? 0 })
                 setSelectedFacility(null)
                 setHoverChip(null)
-                setDrag({ source: 'clinic', fromJ: j, assumed: false, x, y, targetJ: j, overTray: false })
+                setDrag({ pointerId, pointerType, source: 'clinic', fromJ: j, assumed: false, x, y, targetJ: j, overTray: false })
               }}
             />
           ) : null
@@ -926,9 +1083,23 @@ function GameV2({
       {/* 드래그 중 커서/손가락을 따라다니는 불씨 */}
       {drag && (
         <div
-          className={`v2-drag-ember${drag.assumed ? ' is-assumed' : ''}${drag.targetJ !== null && drag.targetJ !== drag.fromJ ? ' is-snapped' : ''}`}
-          style={{ transform: `translate(${drag.x}px, ${drag.y}px)` }}
+          className={`v2-drag-ember${drag.assumed ? ' is-assumed' : ''}${drag.targetJ !== null && drag.targetJ !== drag.fromJ ? ' is-snapped' : ''}${drag.pointerType === 'touch' ? ' is-touch' : ''}`}
+          style={{ transform: `translate(${drag.x}px, ${drag.pointerType === 'touch' ? drag.y - TOUCH_LIFT_PX : drag.y}px)` }}
           aria-hidden="true"
+        />
+      )}
+
+      {/* WebGL을 쓸 수 없을 때: 지소 10곳 목록(서→동)으로 배분을 이어 간다 */}
+      {webglFailed && showChips && !state.debrief && (
+        <FlatClinicList
+          scenario={scenario}
+          order={order}
+          alloc={state.alloc}
+          interactive={interactive}
+          allowed={allowedFor}
+          onInc={doInc}
+          onDec={doDec}
+          onDenied={triggerDenied}
         />
       )}
 
@@ -971,10 +1142,23 @@ function GameV2({
       {state.screen === 'title' && (
         <TitleOverlay
           manifest={manifest}
+          hasProgress={hasProgress}
           onStart={() => {
             sound.unlock()
             sound.play('confirm')
-            dispatch({ type: 'START_PROLOGUE', current: scenario.current_allocation })
+            clearTransient()
+            dispatch({ type: 'START_PROLOGUE', current: scenario.current_allocation, fresh: true })
+          }}
+          onContinue={() => {
+            sound.unlock()
+            sound.play('confirm')
+            const target: V2Screen =
+              state.resumeScreen && state.resumeScreen !== 'title'
+                ? state.resumeScreen
+                : Object.keys(state.results).length > 0
+                  ? 'act2'
+                  : 'act1'
+            jumpToScreen(target)
           }}
           onJumpLab={() => {
             sound.unlock()
@@ -1037,6 +1221,7 @@ function GameV2({
           compromiseAlloc={state.compromiseAlloc}
           liveAlloc={state.alloc}
           liveK15={liveK15}
+          compromiseReady={compromiseReady}
           currentAlloc={scenario.current_allocation}
           currentK15={currentK15}
           scenario={scenario}
@@ -1053,12 +1238,7 @@ function GameV2({
             dispatch({ type: 'SET_ACT4_TAB', tab, fallbackAlloc: landscape.missions.m2.reference.x })
           }}
           onOverlapFocus={(cat) => dispatch({ type: 'SET_OVERLAP_FOCUS', cat })}
-          onSaveCompromise={() => {
-            sound.play('goal')
-            setCelebrateSeq((s) => s + 1)
-            dispatch({ type: 'SAVE_COMPROMISE' })
-            addToast(copy.v2.act4.compromise.foundTitle, 'gain')
-          }}
+          onSaveCompromise={saveCompromise}
           onLoadCompromiseBase={(alloc) => dispatch({ type: 'LOAD_COMPROMISE_BASE', alloc })}
           onShareImage={() => setShareOpen(true)}
           onOpenLab={() => {
@@ -1091,7 +1271,7 @@ function GameV2({
       )}
 
       {/* 하단 불씨 트레이(서막·1막·2막·4막 타협·5막 실험실) */}
-      {(showTray || (state.screen === 'prologue' && !state.prologueDone)) && (
+      {trayShown && (
         <EmberTray
           left={rem}
           budget={state.budget}
@@ -1100,7 +1280,7 @@ function GameV2({
           dropZoneActive={Boolean(drag?.overTray)}
           trayRef={trayRef}
           canUndo={state.history.length > 0}
-          onUndo={() => dispatch({ type: 'UNDO' })}
+          onUndo={() => dispatch({ type: 'UNDO', prologueUidang: uidangIdx, prologueBanpo: banpoIdx })}
           onClearAll={
             state.screen === 'act1' || state.screen === 'act2' || state.screen === 'act5'
               ? () => dispatch({ type: 'CLEAR_ALL' })
@@ -1111,11 +1291,11 @@ function GameV2({
           primaryDisabled={trayPrimary?.disabled}
           primaryHint={trayPrimary?.hint}
           onPrimary={trayPrimary?.action}
-          onStartDragFromTray={(assumed, x, y) => {
+          onStartDragFromTray={(assumed, x, y, pointerId, pointerType) => {
             sound.play('dragPickup')
             setSelectedFacility(null)
             setHoverChip(null)
-            setDrag({ source: 'tray', fromJ: null, assumed, x, y, targetJ: null, overTray: false })
+            setDrag({ pointerId, pointerType, source: 'tray', fromJ: null, assumed, x, y, targetJ: null, overTray: false })
           }}
         />
       )}
@@ -1139,6 +1319,17 @@ function GameV2({
           T={state.T}
           alloc={state.alloc}
           villageDays={liveK.villageDays[selectedVillage]}
+          overlap={
+            isAct4Overlap
+              ? {
+                  catTitle: copy.world.overlapCats[overlapData.cat[selectedVillage]]?.title ?? '',
+                  rows: fResults.map((r, i) => ({
+                    label: `${copy.finale.col(i + 1)} · ${copy.missions[r.mission].name}`,
+                    days: r.k15.villageDays[selectedVillage],
+                  })),
+                }
+              : null
+          }
           onClose={() => setSelectedVillage(null)}
         />
       )}
@@ -1186,6 +1377,32 @@ function GameV2({
       {limitsOpen && <DataLimits manifest={manifest} onClose={() => setLimitsOpen(false)} />}
 
       <Toasts items={toasts} layout={layoutKey} pops={pops.map((p) => p.id).join(',')} />
+
+      {/* 스크린리더: 조작 결과·기준 변경·관찰 노트를 한 문장으로 알린다 */}
+      <div className="sr-only" aria-live="polite" role="status">
+        {live}
+      </div>
+      {/* 브라우저 QA용 읽기 전용 표식(화면에 보이지 않음) */}
+      <span hidden data-testid="light-until">
+        {stageEvent ? String(Math.round(stageEvent.t0 + stageEvent.plan.endMs)) : '0'}
+      </span>
+      <span hidden data-testid="game-state">
+        {JSON.stringify({
+          screen: state.screen,
+          act2Mission: state.act2Mission,
+          act4Tab: state.act4Tab,
+          budget: state.budget,
+          T: state.T,
+          alloc: state.alloc,
+          kpis: {
+            meanDays: liveK.meanDays,
+            worstEmdDays: liveK.worstEmdDays,
+            cov1Pop: liveK.cov1Pop,
+            cov3Pop: liveK.cov3Pop,
+            zeroPop: liveK.zeroPop,
+          },
+        })}
+      </span>
     </div>
   )
 }

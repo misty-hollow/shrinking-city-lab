@@ -13,7 +13,7 @@
 
 import { MAX_PER_FACILITY, canDecrement, canIncrement, canTransfer, decrement, increment, remaining, total, transfer } from '../engine/allocation'
 import type { Threshold } from '../engine/kpi'
-import { type Evaluate, type MissionId, type Results, nextMission } from './results'
+import { type Evaluate, type MissionId, type Results, nextMission, prevMission } from './results'
 
 export type V2Screen = 'title' | 'prologue' | 'act1' | 'act2' | 'act3' | 'act4' | 'act5'
 export type Act4Tab = 'board' | 'overlap' | 'table' | 'landscape' | 'compromise'
@@ -36,6 +36,9 @@ export interface CompareCodeState {
 
 export interface HistoryEntry {
   alloc: number[]
+  /** 이 조작 직전의 총량·기준 시간(실험실 슬롯 불러오기 뒤 되돌리기에서 함께 복원) */
+  budget: number
+  T: Threshold
   kind: 'inc' | 'dec' | 'move' | 'clear' | 'reset'
   fromJ?: number
   toJ?: number
@@ -82,27 +85,33 @@ export interface CampaignState {
   overlapFocus: number | null
   /** 미션 확정 횟수(재도전 추적) */
   attempts: Record<MissionId, number>
+  /** 타이틀로 돌아오기 직전 화면(타이틀의 [이어서 하기]) */
+  resumeScreen: V2Screen | null
 }
 
 export type CampaignAction =
-  | { type: 'START_PROLOGUE'; current: readonly number[] }
+  /** fresh: 타이틀의 [첫 저녁 시작하기] = 새 판(결과·기록 초기화). 상단 막대에서 서막을 다시 볼 때는 기록을 둔다 */
+  | { type: 'START_PROLOGUE'; current: readonly number[]; fresh?: boolean }
+  /** 전시 모드 90초 무입력 복귀: 모든 진행을 처음 상태로 */
+  | { type: 'RESET_ALL'; current: readonly number[] }
   | { type: 'ENTER_ACT1'; keepCurrent?: boolean; current: readonly number[] }
   | { type: 'CONFIRM_ACT1' }
-  | { type: 'ENTER_ACT2'; mission: MissionId; carryFrom?: readonly number[] }
+  | { type: 'ENTER_ACT2'; mission: MissionId; carryFrom?: readonly number[]; current?: readonly number[] }
   | { type: 'CONFIRM_ACT2'; evaluate: Evaluate }
   | { type: 'CLOSE_DEBRIEF' }
   | { type: 'ENTER_ACT3'; current: readonly number[]; referenceM2: readonly number[] }
   | { type: 'SET_ACT3_SOURCE'; source: Act3Source; current: readonly number[]; references: Record<MissionId, readonly number[]> }
   | { type: 'ENTER_ACT4'; tab?: Act4Tab }
   | { type: 'SET_ACT4_TAB'; tab: Act4Tab; fallbackAlloc?: readonly number[] }
-  | { type: 'SAVE_COMPROMISE' }
+  /** check: 15분 기준 세 목표를 모두 넘는가(엔진 판정). 리듀서는 15일 정수 배분인지도 함께 본다 */
+  | { type: 'SAVE_COMPROMISE'; check: (alloc: readonly number[]) => boolean }
   | { type: 'LOAD_COMPROMISE_BASE'; alloc: readonly number[] }
   | { type: 'ENTER_ACT5'; initialAlloc?: readonly number[]; initialBudget?: number; initialT?: Threshold; compareCode?: CompareCodeState | null }
   | { type: 'GO_TITLE'; current: readonly number[] }
   | { type: 'INC'; j: number; prologueUidang?: number; prologueBanpo?: number }
   | { type: 'DEC'; j: number }
   | { type: 'MOVE'; fromJ: number; toJ: number; prologueUidang?: number; prologueBanpo?: number }
-  | { type: 'UNDO' }
+  | { type: 'UNDO'; prologueUidang?: number; prologueBanpo?: number }
   | { type: 'CLEAR_ALL' }
   | { type: 'RESTORE_REAL'; current: readonly number[] }
   | { type: 'SET_THRESHOLD'; T: Threshold }
@@ -138,7 +147,58 @@ export function initialCampaignState(current: readonly number[]): CampaignState 
     compareCode: null,
     overlapFocus: null,
     attempts: { m1: 0, m2: 0, m3: 0 },
+    resumeScreen: null,
   }
+}
+
+/** 총량 비교 허용 오차(0.1일 반올림 단위) */
+const EPS_DAYS = 0.01
+
+/**
+ * 격주 진료 0.5일을 하루 단위로 맞춘다(1막부터 조작용). 0.5일인 지소는 가까운 짝수로 반올림하고(2.5 → 2, 1.5 → 2),
+ * 합계가 달라지면 0.5일이었던 지소에서 하루씩 되돌려 원래 합계(반올림)를 지킨다. 이미 정수인 배분은 그대로다.
+ */
+export function integerizeHalfDays(x: readonly number[]): number[] {
+  if (x.every((v) => Number.isInteger(v))) return [...x]
+  const halves: number[] = []
+  const y = x.map((v, j) => {
+    if (Number.isInteger(v)) return v
+    halves.push(j)
+    const f = Math.floor(v)
+    const r = f % 2 === 0 ? f : f + 1
+    return Math.max(0, Math.min(MAX_PER_FACILITY, r))
+  })
+  let diff = Math.round(total(x)) - total(y)
+  for (const j of halves) {
+    if (diff === 0) break
+    if (diff > 0 && y[j] + 1 <= MAX_PER_FACILITY && y[j] < x[j]) {
+      y[j] += 1
+      diff -= 1
+    } else if (diff < 0 && y[j] - 1 >= 0 && y[j] > x[j]) {
+      y[j] -= 1
+      diff += 1
+    }
+  }
+  return y
+}
+
+/** 배분이 총량을 정확히 채웠는가(넘치거나 모자라면 확정하지 않는다) */
+export function fillsBudget(x: readonly number[], budget: number): boolean {
+  return Math.abs(remaining(x, budget)) <= EPS_DAYS
+}
+
+/** 「0.3%의 타협」 기록 조건 중 배분 모양: 15일을 정확히 채운 하루 단위 배분 */
+export function isCompromiseShape(x: readonly number[]): boolean {
+  return fillsBudget(x, 15) && x.every((v) => Number.isInteger(v))
+}
+
+function fitsAct2(x: readonly number[] | null | undefined): x is readonly number[] {
+  return !!x && total(x) <= 15 + EPS_DAYS
+}
+
+function prologueDoneOf(x: readonly number[], uidang?: number, banpo?: number): boolean | null {
+  if (uidang === undefined || banpo === undefined || uidang < 0 || banpo < 0) return null
+  return x[banpo] >= 1 && x[uidang] < 5
 }
 
 function addTried(list: readonly Threshold[], T: Threshold): Threshold[] {
@@ -149,11 +209,20 @@ function pushHist(history: readonly HistoryEntry[], entry: HistoryEntry): Histor
   return [...history.slice(-39), entry]
 }
 
+/** 지금 상태(조작 직전)의 되돌리기 기록 */
+function snap(s: CampaignState, kind: HistoryEntry['kind'], extra?: { fromJ?: number; toJ?: number }): HistoryEntry {
+  return { alloc: [...s.alloc], budget: s.budget, T: s.T, kind, ...extra }
+}
+
 export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignState {
   switch (a.type) {
+    case 'RESET_ALL':
+      return initialCampaignState(a.current)
+
     case 'GO_TITLE':
       return {
         ...s,
+        resumeScreen: s.screen !== 'title' ? s.screen : s.resumeScreen,
         screen: 'title',
         budget: 10,
         T: 15,
@@ -162,9 +231,26 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         overlapFocus: null,
       }
 
-    case 'START_PROLOGUE':
+    case 'START_PROLOGUE': {
+      // 새 판: 지난 판의 결과·1막 기록·타협 배분·체험한 기준·확정 횟수를 비운다(실험실 슬롯과 숫자 예측 설정은 둔다)
+      const fresh: Partial<CampaignState> = a.fresh
+        ? {
+            act1Alloc: null,
+            results: {},
+            compromiseAlloc: null,
+            triedThresholds: [15],
+            attempts: { m1: 0, m2: 0, m3: 0 },
+            act2Mission: 'm1',
+            act3Source: 'm2',
+            act4Tab: 'board',
+            compareCode: null,
+            overlapFocus: null,
+            resumeScreen: null,
+          }
+        : {}
       return {
         ...s,
+        ...fresh,
         screen: 'prologue',
         budget: 10,
         T: 15,
@@ -174,10 +260,14 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         history: [],
         deltaMode: false,
       }
+    }
 
     case 'ENTER_ACT1': {
-      // 서막에서 이미 옮긴 배분이 있으면 이어서 시작한다(사용자 결정 #2)
-      const base = a.keepCurrent && total(s.alloc) <= 10.01 ? [...s.alloc] : s.act1Alloc ? [...s.act1Alloc] : [...a.current]
+      // 서막에서 이미 옮긴 배분이 있으면 이어서 시작한다(사용자 결정 #2).
+      // 실제 일정의 격주 0.5일(신풍 2.5 · 탄천 1.5)은 1막부터 하루 단위(2 · 2)로 맞춘다. 서막에서 옮긴 하루는 그대로 둔다.
+      // 기준선 비교(현재 실제 열·currentK)는 원본 실제 배분을 그대로 쓴다(App).
+      const raw = a.keepCurrent && total(s.alloc) <= 10 + EPS_DAYS ? s.alloc : s.act1Alloc ? s.act1Alloc : a.current
+      const base = integerizeHalfDays(raw)
       return {
         ...s,
         screen: 'act1',
@@ -190,7 +280,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
     }
 
     case 'CONFIRM_ACT1':
-      if (remaining(s.alloc, 10) > 0.01) return s
+      if (s.screen !== 'act1' || !fillsBudget(s.alloc, 10)) return s
       return {
         ...s,
         act1Alloc: [...s.alloc],
@@ -198,10 +288,21 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
       }
 
     case 'ENTER_ACT2': {
-      const prev = a.carryFrom ?? (a.mission === 'm1' ? (s.act1Alloc ?? s.alloc) : s.alloc)
       // 1막(10일)에서 2-1(15일)로 올 때는 10일을 그대로 두고 가정 5일이 손에 담긴다.
-      // 2-1 → 2-2 → 2-3은 직전 15일 배분을 그대로 이어받는다!
-      const nextAlloc = total(prev) <= 15.01 ? [...prev] : [...prev].map((v) => Math.min(MAX_PER_FACILITY, v))
+      // 2-1 → 2-2 → 2-3은 직전 15일 배분을 그대로 이어받는다.
+      // 실험실(20일)처럼 15일을 넘는 배분은 그대로 들여오지 않는다: 15일 이하인 배분을 차례로 찾는다.
+      const pm = prevMission(a.mission)
+      const candidates: (readonly number[] | null | undefined)[] = [
+        a.carryFrom,
+        s.screen === 'act2' && s.act2Mission === a.mission ? s.alloc : null,
+        s.results[a.mission]?.alloc,
+        pm ? s.results[pm]?.alloc : null,
+        s.act1Alloc,
+        s.screen === 'act1' || s.screen === 'prologue' || s.screen === 'act2' ? s.alloc : null,
+        a.current,
+      ]
+      const prev = candidates.find(fitsAct2) ?? new Array<number>(s.alloc.length).fill(0)
+      const nextAlloc = integerizeHalfDays(prev)
       return {
         ...s,
         screen: 'act2',
@@ -215,7 +316,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
     }
 
     case 'CONFIRM_ACT2': {
-      if (remaining(s.alloc, 15) > 0.01) return s
+      if (s.screen !== 'act2' || !fillsBudget(s.alloc, 15)) return s
       const m = s.act2Mission
       const attempt = s.attempts[m] + 1
       const res = a.evaluate(m, s.alloc, 'played', attempt)
@@ -239,7 +340,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
             ? [...s.results.m1.alloc]
             : source === 'm3' && s.results.m3
               ? [...s.results.m3.alloc]
-              : [...a.referenceM2]
+              : [...a.current]
       const budget = source === 'current' ? 10 : 15
       return {
         ...s,
@@ -306,6 +407,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
     }
 
     case 'SAVE_COMPROMISE':
+      if (!isCompromiseShape(s.alloc) || !a.check(s.alloc)) return s
       return { ...s, compromiseAlloc: [...s.alloc] }
 
     case 'LOAD_COMPROMISE_BASE':
@@ -342,7 +444,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         ...s,
         alloc: next,
         prologueDone,
-        history: pushHist(s.history, { alloc: [...s.alloc], kind: 'inc', toJ: a.j }),
+        history: pushHist(s.history, snap(s, 'inc', { toJ: a.j })),
       }
     }
 
@@ -352,7 +454,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
       return {
         ...s,
         alloc: next,
-        history: pushHist(s.history, { alloc: [...s.alloc], kind: 'dec', fromJ: a.j }),
+        history: pushHist(s.history, snap(s, 'dec', { fromJ: a.j })),
       }
     }
 
@@ -370,16 +472,23 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         ...s,
         alloc: next,
         prologueDone,
-        history: pushHist(s.history, { alloc: [...s.alloc], kind: 'move', fromJ: a.fromJ, toJ: a.toJ }),
+        history: pushHist(s.history, snap(s, 'move', { fromJ: a.fromJ, toJ: a.toJ })),
       }
     }
 
     case 'UNDO': {
       if (s.history.length === 0) return s
       const last = s.history[s.history.length - 1]
+      const alloc = [...last.alloc]
+      // 서막에서 되돌리면 첫 이동 완료 여부도 지금 배분으로 다시 본다
+      const pd = s.screen === 'prologue' ? prologueDoneOf(alloc, a.prologueUidang, a.prologueBanpo) : null
       return {
         ...s,
-        alloc: [...last.alloc],
+        alloc,
+        budget: last.budget,
+        T: last.T,
+        triedThresholds: addTried(s.triedThresholds, last.T),
+        prologueDone: pd ?? s.prologueDone,
         history: s.history.slice(0, -1),
       }
     }
@@ -388,14 +497,15 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
       return {
         ...s,
         alloc: new Array(s.alloc.length).fill(0),
-        history: pushHist(s.history, { alloc: [...s.alloc], kind: 'clear' }),
+        history: pushHist(s.history, snap(s, 'clear')),
       }
 
     case 'RESTORE_REAL':
       return {
         ...s,
-        alloc: [...a.current],
-        history: pushHist(s.history, { alloc: [...s.alloc], kind: 'reset' }),
+        // 1막의 [실제 10일로]도 하루 단위(신풍 2 · 탄천 2)로 돌아간다. 실험실은 실제 일정(격주 0.5일) 그대로다.
+        alloc: s.screen === 'act1' ? integerizeHalfDays(a.current) : [...a.current],
+        history: pushHist(s.history, snap(s, 'reset')),
       }
 
     case 'SET_THRESHOLD':
@@ -435,7 +545,8 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         alloc: [...slot.alloc],
         budget: slot.budget,
         T: slot.T,
-        history: pushHist(s.history, { alloc: [...s.alloc], kind: 'reset' }),
+        triedThresholds: addTried(s.triedThresholds, slot.T),
+        history: pushHist(s.history, snap(s, 'reset')),
       }
     }
 

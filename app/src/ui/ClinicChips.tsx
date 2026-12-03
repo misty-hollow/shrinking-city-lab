@@ -45,14 +45,14 @@ export interface ClinicChipsProps {
   onInc(j: number): void
   onDec(j: number): void
   onDenied(j: number, dir: 1 | -1): void
-  onStartDragFromClinic(j: number, clientX: number, clientY: number, pointerId: number): void
+  onStartDragFromClinic(j: number, clientX: number, clientY: number, pointerId: number, pointerType: string): void
 }
 
 const DRAG_THRESHOLD_PX = 7
 
 export function ClinicChips(p: ClinicChipsProps) {
   const emdName = new Map(p.scenario.emds.map((e) => [e.id, e.name]))
-  const pressRef = useRef<{ j: number; x: number; y: number; id: number; dragged: boolean } | null>(null)
+  const pressRef = useRef<{ j: number; x: number; y: number; id: number; type: string; dragged: boolean } | null>(null)
 
   const onKey = (j: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!p.interactive) return
@@ -126,8 +126,9 @@ export function ClinicChips(p: ClinicChipsProps) {
               onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) p.onHover(null)
               }}
-              onMouseLeave={() => {
-                if (p.interactive && p.dragOrigin === null) p.onHover(null)
+              onPointerLeave={(e) => {
+                // 가리키기 미리보기는 마우스만: 터치 탭 뒤에 미리보기가 남아 붙지 않게 한다
+                if (e.pointerType === 'mouse' && p.interactive && p.dragOrigin === null) p.onHover(null)
               }}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -152,7 +153,13 @@ export function ClinicChips(p: ClinicChipsProps) {
                     className="chip-step"
                     aria-label={copy.facility.dec(f.short)}
                     disabled={!ok.dec}
-                    onMouseEnter={() => p.onHover(j, -1)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') p.onHover(j, -1)
+                    }}
+                    onPointerDown={(e) => {
+                      // 터치: 누른 방향(−)의 숫자 예측을 보여 준다(숫자 예측을 켠 경우)
+                      if (e.pointerType !== 'mouse') p.onHover(j, -1)
+                    }}
                     onClick={(e) => {
                       e.stopPropagation()
                       if (ok.dec) p.onDec(j)
@@ -167,7 +174,12 @@ export function ClinicChips(p: ClinicChipsProps) {
                     className="chip-step"
                     aria-label={copy.facility.inc(f.short)}
                     disabled={!ok.inc}
-                    onMouseEnter={() => p.onHover(j, 1)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') p.onHover(j, 1)
+                    }}
+                    onPointerDown={(e) => {
+                      if (e.pointerType !== 'mouse') p.onHover(j, 1)
+                    }}
                     onClick={(e) => {
                       e.stopPropagation()
                       if (ok.inc) p.onInc(j)
@@ -186,24 +198,32 @@ export function ClinicChips(p: ClinicChipsProps) {
                   tabIndex={-1}
                   aria-label={ok.inc ? copy.facility.inc(f.short) : f.name}
                   disabled={!p.interactive}
-                  onMouseEnter={() => {
-                    if (p.interactive && p.dragOrigin === null) p.onHover(j, p.remaining >= 1 ? 1 : -1)
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse' && p.interactive && p.dragOrigin === null) p.onHover(j, p.remaining >= 1 ? 1 : -1)
                   }}
                   onPointerDown={(e) => {
                     if (!p.interactive || e.button !== 0) return
                     e.stopPropagation()
-                    pressRef.current = { j, x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false }
+                    // 빠르게 끌어도 이 포인터의 움직임·놓기를 칩이 놓치지 않게 붙잡는다(두 번째 손가락은 따로 논다)
+                    if (pressRef.current && pressRef.current.id !== e.pointerId) return
+                    try {
+                      e.currentTarget.setPointerCapture?.(e.pointerId)
+                    } catch {
+                      /* 이미 끝난 포인터면 무시 */
+                    }
+                    pressRef.current = { j, x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType, dragged: false }
                   }}
                   onPointerMove={(e) => {
                     const pr = pressRef.current
-                    if (!pr || pr.j !== j || pr.dragged) return
+                    if (!pr || pr.j !== j || pr.dragged || pr.id !== e.pointerId) return
                     if (Math.hypot(e.clientX - pr.x, e.clientY - pr.y) >= DRAG_THRESHOLD_PX) {
                       pr.dragged = true
-                      if (ok.dec) p.onStartDragFromClinic(j, e.clientX, e.clientY, pr.id)
+                      if (ok.dec) p.onStartDragFromClinic(j, e.clientX, e.clientY, pr.id, pr.type)
                     }
                   }}
                   onPointerUp={(e) => {
                     const pr = pressRef.current
+                    if (pr && pr.id !== e.pointerId) return
                     pressRef.current = null
                     if (!pr || pr.j !== j || pr.dragged || !p.interactive || e.button !== 0) return
                     e.stopPropagation()
@@ -217,8 +237,8 @@ export function ClinicChips(p: ClinicChipsProps) {
                       p.onSelect(isSelected ? null : j)
                     }
                   }}
-                  onPointerCancel={() => {
-                    pressRef.current = null
+                  onPointerCancel={(e) => {
+                    if (pressRef.current?.id === e.pointerId) pressRef.current = null
                   }}
                 >
                   <span className="chip-name">{f.short}</span>

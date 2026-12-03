@@ -45,7 +45,14 @@ export function decodeShareCode(raw: string): DecodedShareCode | null {
       if (q) s = q.trim()
     } catch {
       const m = s.match(/[?&]code=([^&\s]+)/i)
-      if (m) s = decodeURIComponent(m[1]).trim()
+      if (m) {
+        // 깨진 퍼센트 인코딩(예: %ZZ)은 URIError를 던진다: 잘못된 코드로 본다
+        try {
+          s = decodeURIComponent(m[1]).trim()
+        } catch {
+          return null
+        }
+      }
     }
   }
   const m = s.toUpperCase().match(/^GJ(\d{2})(?:T(\d{2}))?-([0-5.,]+)$/)
@@ -59,6 +66,8 @@ export function decodeShareCode(raw: string): DecodedShareCode | null {
   if (body.includes(',')) {
     const parts = body.split(',')
     if (parts.length !== FACILITY_COUNT) return null
+    // Number('')는 0이 되므로 빈 칸(쉼표 연속)은 잘못된 코드로 본다
+    if (parts.some((p) => p.trim() === '')) return null
     alloc = parts.map((p) => Number(p))
   } else {
     if (body.length !== FACILITY_COUNT || !/^[0-5]{10}$/.test(body)) return null

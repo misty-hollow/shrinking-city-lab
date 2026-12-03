@@ -117,11 +117,16 @@ export function V2TopBar(p: TopBarProps) {
 
 export function TitleOverlay({
   manifest,
+  hasProgress,
   onStart,
+  onContinue,
   onJumpLab,
 }: {
   manifest: Manifest
+  /** 지난 판의 진행(확정 기록·막 이동)이 남아 있으면 [이어서 하기]를 함께 보여 준다 */
+  hasProgress: boolean
   onStart(): void
+  onContinue(): void
   onJumpLab(): void
 }) {
   const d = manifest.display_dates
@@ -135,13 +140,19 @@ export function TitleOverlay({
       </h1>
       <p className="v2-title-sub">{copy.v2.title.sub}</p>
       <div className="v2-title-actions">
-        <button type="button" className="btn btn-primary btn-big" onClick={onStart}>
+        {hasProgress && (
+          <button type="button" className="btn btn-primary btn-big" onClick={onContinue}>
+            {copy.v2.title.continueSaved}
+          </button>
+        )}
+        <button type="button" className={`btn btn-big${hasProgress ? '' : ' btn-primary'}`} onClick={onStart}>
           {copy.v2.title.play}
         </button>
         <button type="button" className="link-button" onClick={onJumpLab}>
           {copy.v2.title.jumpLab}
         </button>
       </div>
+      {hasProgress && <p className="small v2-title-newrun">{copy.v2.title.newRunNote}</p>}
       <div className="v2-title-foot">
         <p className="small">{copy.v2.title.meta}</p>
         <p className="small">{copy.dataChip(d.population, d.schedule, d.road_network)}</p>
@@ -237,6 +248,7 @@ export function Act1Hud({
         </span>
       </div>
       <p className="small v2-floor-note">{copy.v2.act1.physicalFloorHint}</p>
+      <p className="small v2-integer-note">{copy.v2.act1.integerNote}</p>
     </section>
   )
 }
@@ -348,6 +360,9 @@ export function Act3Hud({
   const tried10 = state.triedThresholds.includes(10)
   const tried20 = state.triedThresholds.includes(20)
   const ready = tried10 && tried20
+  // 아직 확정하지 않은 갈래(2-1·2-2·2-3)를 고르면 미리 계산된 참고 배분이 들어온다: 그 사실을 함께 보여 준다
+  const isReference = (id: Act3Source) => id !== 'current' && !state.results[id]
+  const showingReference = isReference(state.act3Source)
   const sources: { id: Act3Source; label: string }[] = [
     { id: 'm2', label: copy.v2.act3.sourceM2 },
     { id: 'm1', label: copy.v2.act3.sourceM1 },
@@ -393,9 +408,11 @@ export function Act3Hud({
               onClick={() => onSource(s.id)}
             >
               {s.label}
+              {isReference(s.id) && <span className="v2-ref-tag">{copy.v2.act3.referenceTag}</span>}
             </button>
           ))}
         </div>
+        {showingReference && <p className="small v2-ref-note">{copy.v2.act3.referenceNote}</p>}
       </div>
 
       <p className="v2-hud-body num">{copy.v2.act3.diffNote(people(k10.zeroPop), people(k15.zeroPop), people(k20.zeroPop))}</p>
@@ -432,22 +449,25 @@ export function ReflectionOverlay({
 
   if (deb.kind === 'act1') {
     const k15 = computeKpis(model, state.alloc, 15)
-    const diff = lostVillages(k15, currentK, model.pop)
+    // 지금 실제 일정(격주 0.5일 그대로) 대비, 하루 이상 늘거나 줄어든 마을을 같은 기준(±1일)으로 센다
+    const diff = villageChangeCounts(k15, currentK)
+    const trend = k15.zeroPop < currentK.zeroPop ? 'less' : k15.zeroPop > currentK.zeroPop ? 'more' : 'same'
     return (
       <aside className="v2-reflection" role="dialog" aria-label={copy.v2.act1.debriefTitle} data-occlude>
         <span className="v2-eyebrow">{copy.v2.act1.eyebrow}</span>
         <h2>{copy.v2.act1.debriefTitle}</h2>
         <p className="v2-ref-body num">
+          {copy.v2.act1.debriefVsReal(people(k15.zeroPop), people(currentK.zeroPop), trend)}{' '}
           {copy.v2.act1.debriefBody(people(k15.zeroPop), weekDays(k15.meanDays), people(k15.cov3Pop))}
         </p>
         <div className="v2-ref-stats num">
           <div>
             <span className="small">{copy.world.betterLabel}</span>
-            <strong>{copy.world.sideVillages(diff.gained.length)}</strong>
+            <strong>{copy.world.sideVillages(diff.better)}</strong>
           </div>
           <div>
             <span className="small">{copy.world.worseLabel}</span>
-            <strong>{copy.world.sideVillages(diff.lost.length + diff.thinner.length)}</strong>
+            <strong>{copy.world.sideVillages(diff.worse)}</strong>
           </div>
         </div>
         <p className="small">{copy.v2.act1.debriefBridge}</p>
@@ -511,7 +531,7 @@ export function ReflectionOverlay({
         </tbody>
       </table>
 
-      <p className="small">{copy.v2.act2.debriefCarryNote}</p>
+      <p className="small">{nextM ? copy.v2.act2.debriefCarryNote : copy.v2.act2.debriefLastNote}</p>
 
       <div className="v2-ref-actions">
         <button type="button" className="btn" onClick={onEditAgain}>
