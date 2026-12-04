@@ -52,6 +52,8 @@ const DRAG_THRESHOLD_PX = 7
 
 export function ClinicChips(p: ClinicChipsProps) {
   const emdName = new Map(p.scenario.emds.map((e) => [e.id, e.name]))
+  /** 마지막으로 칩을 누른 포인터 종류: 터치·펜을 길게 누를 때 생기는 contextmenu를 −1로 읽지 않게 한다 */
+  const lastPointerTypeRef = useRef<string>('mouse')
   const pressRef = useRef<{ j: number; x: number; y: number; id: number; type: string; dragged: boolean } | null>(null)
 
   const onKey = (j: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -132,12 +134,20 @@ export function ClinicChips(p: ClinicChipsProps) {
                 // 가리키기 미리보기는 마우스만: 터치 탭 뒤에 미리보기가 남아 붙지 않게 한다
                 if (e.pointerType === 'mouse' && p.interactive && p.dragOrigin === null) p.onHover(null)
               }}
+              onPointerDownCapture={(e) => {
+                // 안쪽 단추가 전파를 막아도 포인터 종류는 기록한다
+                lastPointerTypeRef.current = e.pointerType
+              }}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
               onContextMenu={(e) => {
                 if (!p.interactive) return
                 e.preventDefault()
                 e.stopPropagation()
+                // 오른쪽 클릭 = −1은 마우스만. 터치·펜 길게 누르기(끌려고 잠깐 쥔 경우 포함)는 아무것도 바꾸지 않는다
+                const native = e.nativeEvent as MouseEvent & { pointerType?: string }
+                const kind = native.pointerType || lastPointerTypeRef.current
+                if (kind === 'touch' || kind === 'pen') return
                 if (ok.dec) p.onDec(j)
                 else p.onDenied(j, -1)
               }}

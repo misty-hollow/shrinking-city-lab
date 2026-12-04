@@ -39,6 +39,8 @@ export function LabHud(p: Props) {
   const [inputCode, setInputCode] = useState(state.compareCode?.code ?? '')
   const [codeError, setCodeError] = useState(false)
   const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null)
+  /** 클립보드를 쓸 수 없을 때(권한·http 등) 직접 복사할 글 */
+  const [copyFailText, setCopyFailText] = useState<string | null>(null)
 
   // 총량보다 많이 놓인 배분은 코드로 만들 수 없다(decode가 거부) — 총량을 맞출 때까지 복사를 막는다
   const overDays = overBudget(state.alloc, state.budget)
@@ -48,10 +50,13 @@ export function LabHud(p: Props) {
   const doCopy = async (text: string, key: 'code' | 'link') => {
     try {
       await navigator.clipboard.writeText(text)
+      setCopyFailText(null)
       setCopiedKey(key)
       window.setTimeout(() => setCopiedKey(null), 1800)
     } catch {
-      /* 클립보드 권한이 없으면 조용히 무시 */
+      // 클립보드 권한이 없으면 아무 일도 없는 것처럼 보이지 않게, 직접 고를 수 있는 글로 보여 준다
+      setCopiedKey(null)
+      setCopyFailText(text)
     }
   }
 
@@ -217,6 +222,11 @@ export function LabHud(p: Props) {
           </button>
         </div>
         {isOver && <p className="small v2-code-err">{copy.v2.act5.overNote(allocShort(overDays))}</p>}
+        {copyFailText && !isOver && (
+          <p className="small v2-code-err" role="status">
+            {copy.v2.act5.copyFailed} <code className="mono v2-copy-fallback">{copyFailText}</code>
+          </p>
+        )}
 
         <div className="v2-compare-input">
           <input

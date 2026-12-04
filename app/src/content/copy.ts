@@ -879,6 +879,7 @@ export const ko = {
       copyCode: '코드 복사',
       copyLink: '링크 복사',
       copied: '복사했어요',
+      copyFailed: '복사하지 못했어요. 직접 선택해 복사해 주세요:',
       comparePlaceholder: '예: GJ15-1202203302',
       compareApply: '겹쳐 비교',
       compareClear: '비교 끄기',

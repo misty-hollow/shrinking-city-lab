@@ -568,55 +568,77 @@ function GameV2({
 
   // 포인터 드래그 전역 처리(마우스·태블릿 터치 공통).
   // - 드래그를 시작한 포인터(pointerId)만 따른다: 두 번째 손가락의 움직임·놓기·취소는 무시한다.
-  // - 리스너는 드래그가 시작될 때 한 번만 걸고(매 pointermove마다 다시 걸지 않는다) 최신 상태·동작은 ref로 읽는다.
   // - 트레이 위에 있으면 지소 이동보다 트레이 회수(하루 덜기)가 먼저다(미리보기와 놓기 모두).
+  // - 리스너는 드래그를 시작하는 그 순간 동기로 건다: 문턱을 넘자마자 손을 떼도(빠른 플릭) 놓기를 놓치지 않는다.
+  //   (렌더 뒤 효과에서 걸면 그 사이의 pointerup을 놓쳐 불씨·카메라 잠금이 남는다.) 최신 상태·동작은 ref로 읽는다.
+  // - 터치에서는 불씨를 손가락보다 TOUCH_LIFT_PX 위에 그리므로, 놓을 곳도 그 불씨 자리로 판정한다(보이는 곳 = 놓이는 곳).
   const dragRef = useRef<DragState | null>(null)
   dragRef.current = drag
   const dragActionsRef = useRef({ doInc, doDec, doMove })
   dragActionsRef.current = { doInc, doDec, doMove }
-  const dragPointerId = drag ? drag.pointerId : null
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+  const endDragListeners = useCallback(() => {
+    dragCleanupRef.current?.()
+    dragCleanupRef.current = null
+  }, [])
+  const beginDrag = useCallback(
+    (d: DragState) => {
+      endDragListeners()
+      dragRef.current = d
+      setDrag(d)
+      const pid = d.pointerId
+      const lift = d.pointerType === 'touch' ? TOUCH_LIFT_PX : 0
+      const hitAt = (x: number, y: number): { targetJ: number | null; overTray: boolean } => {
+        let overTray = false
+        if (trayRef.current) {
+          const r = trayRef.current.getBoundingClientRect()
+          overTray = x >= r.left - 16 && x <= r.right + 16 && y >= r.top - 28 && y <= r.bottom + 16
+        }
+        const targetJ = overTray ? null : (stageRef.current?.clinicAtScreen(x, y, 58) ?? null)
+        return { targetJ, overTray }
+      }
+      const onMove = (e: PointerEvent) => {
+        if (e.pointerId !== pid) return
+        const hit = hitAt(e.clientX, e.clientY - lift)
+        setDrag((cur) => (cur && cur.pointerId === pid ? { ...cur, x: e.clientX, y: e.clientY, ...hit } : cur))
+      }
+      const onUp = (e: PointerEvent) => {
+        if (e.pointerId !== pid) return
+        const cur = dragRef.current
+        const { targetJ, overTray } = hitAt(e.clientX, e.clientY - lift)
+        const act = dragActionsRef.current
+        if (cur && cur.source === 'tray' && targetJ !== null) {
+          act.doInc(targetJ)
+        } else if (cur && cur.source === 'clinic' && cur.fromJ !== null) {
+          if (overTray) act.doDec(cur.fromJ)
+          else if (targetJ !== null && targetJ !== cur.fromJ) act.doMove(cur.fromJ, targetJ)
+        }
+        endDragListeners()
+        dragRef.current = null
+        setDrag(null)
+      }
+      const onCancel = (e: PointerEvent) => {
+        if (e.pointerId !== pid) return
+        endDragListeners()
+        dragRef.current = null
+        setDrag(null)
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onCancel)
+      dragCleanupRef.current = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onCancel)
+      }
+    },
+    [endDragListeners],
+  )
+  // Esc·막 이동·전시 초기화처럼 다른 곳에서 드래그를 끝내면 리스너도 뗀다. 언마운트 때도 뗀다
   useEffect(() => {
-    if (dragPointerId === null) return
-    const hitAt = (x: number, y: number): { targetJ: number | null; overTray: boolean } => {
-      let overTray = false
-      if (trayRef.current) {
-        const r = trayRef.current.getBoundingClientRect()
-        overTray = x >= r.left - 16 && x <= r.right + 16 && y >= r.top - 28 && y <= r.bottom + 16
-      }
-      const targetJ = overTray ? null : (stageRef.current?.clinicAtScreen(x, y, 58) ?? null)
-      return { targetJ, overTray }
-    }
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerId !== dragPointerId) return
-      const hit = hitAt(e.clientX, e.clientY)
-      setDrag((cur) => (cur && cur.pointerId === e.pointerId ? { ...cur, x: e.clientX, y: e.clientY, ...hit } : cur))
-    }
-    const onUp = (e: PointerEvent) => {
-      if (e.pointerId !== dragPointerId) return
-      const d = dragRef.current
-      const { targetJ, overTray } = hitAt(e.clientX, e.clientY)
-      const act = dragActionsRef.current
-      if (d && d.source === 'tray' && targetJ !== null) {
-        act.doInc(targetJ)
-      } else if (d && d.source === 'clinic' && d.fromJ !== null) {
-        if (overTray) act.doDec(d.fromJ)
-        else if (targetJ !== null && targetJ !== d.fromJ) act.doMove(d.fromJ, targetJ)
-      }
-      setDrag(null)
-    }
-    const onCancel = (e: PointerEvent) => {
-      if (e.pointerId !== dragPointerId) return
-      setDrag(null)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onCancel)
-    return () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onCancel)
-    }
-  }, [dragPointerId])
+    if (!drag) endDragListeners()
+  }, [drag, endDragListeners])
+  useEffect(() => endDragListeners, [endDragListeners])
 
   // 키보드 단축키(Ctrl+Z 되돌리기 · R 시점 초기화 · Esc 닫기)
   useEffect(() => {
@@ -663,14 +685,15 @@ function GameV2({
       clearTransient()
       if (target === 'title') dispatch({ type: 'GO_TITLE', current: scenario.current_allocation })
       else if (target === 'prologue') dispatch({ type: 'START_PROLOGUE', current: scenario.current_allocation })
-      else if (target === 'act1') dispatch({ type: 'ENTER_ACT1', current: scenario.current_allocation })
+      // 서막에서 상단 막대로 1막에 가도 서막에서 옮긴 하루(의당→반포)를 이어 간다(서막의 [1막 시작]과 같다)
+      else if (target === 'act1') dispatch({ type: 'ENTER_ACT1', keepCurrent: state.screen === 'prologue', current: scenario.current_allocation })
       else if (target === 'act2') dispatch({ type: 'ENTER_ACT2', mission: state.act2Mission, current: scenario.current_allocation })
       else if (target === 'act3')
         dispatch({ type: 'ENTER_ACT3', current: scenario.current_allocation, referenceM2: landscape.missions.m2.reference.x })
       else if (target === 'act4') dispatch({ type: 'ENTER_ACT4' })
       else if (target === 'act5') dispatch({ type: 'ENTER_ACT5' })
     },
-    [clearTransient, scenario.current_allocation, state.act2Mission, landscape.missions.m2.reference.x],
+    [clearTransient, scenario.current_allocation, state.screen, state.act2Mission, landscape.missions.m2.reference.x],
   )
 
   // 공간 미리보기(드래그 중 또는 칩 가리키기 중): 지도의 마을 윤곽만!
@@ -1072,7 +1095,10 @@ function GameV2({
   }, [state.screen, state.act2Mission, state.act4Tab, state.alloc, rem, compromiseReady, compromiseAllOk, saveCompromise])
 
   return (
-    <div ref={appRef} className={`v2-app screen-${state.screen}${webglFailed ? ' is-flat' : ''}`}>
+    <div
+      ref={appRef}
+      className={`v2-app screen-${state.screen}${webglFailed ? ' is-flat' : ''}${metricsOpen || notesOpen ? ' has-drawer' : ''}`}
+    >
       <Stage
         ref={stageRef}
         data={data}
@@ -1119,7 +1145,7 @@ function GameV2({
                 sound.play('dragPickup', { pan: stageRef.current?.clinicPan(j) ?? 0 })
                 setSelectedFacility(null)
                 setHoverChip(null)
-                setDrag({ pointerId, pointerType, source: 'clinic', fromJ: j, assumed: false, x, y, targetJ: j, overTray: false })
+                beginDrag({ pointerId, pointerType, source: 'clinic', fromJ: j, assumed: false, x, y, targetJ: j, overTray: false })
               }}
             />
           ) : null
@@ -1349,7 +1375,7 @@ function GameV2({
             sound.play('dragPickup')
             setSelectedFacility(null)
             setHoverChip(null)
-            setDrag({ pointerId, pointerType, source: 'tray', fromJ: null, assumed, x, y, targetJ: null, overTray: false })
+            beginDrag({ pointerId, pointerType, source: 'tray', fromJ: null, assumed, x, y, targetJ: null, overTray: false })
           }}
         />
       )}
@@ -1407,6 +1433,10 @@ function GameV2({
         }}
         onHoverEmd={setHoverEmd}
         onEmphasis={setEmphasis}
+        onSelectVillage={(i) => {
+          setSelectedFacility(null)
+          setSelectedVillage(i)
+        }}
         onClose={() => setMetricsOpen(false)}
       />
 

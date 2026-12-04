@@ -414,7 +414,8 @@
 /* 막 전환·성찰 창에서 포커스를 옮겨 받는 제목(tabindex=-1): 키보드로 온 경우에만 테두리를 보인다 */
 .v2-app [data-screen-heading]:focus:not(:focus-visible),
 .v2-reflection h2:focus:not(:focus-visible),
-.v2-drawer h2:focus:not(:focus-visible) {
+.v2-drawer h2:focus:not(:focus-visible),
+.village-card h3:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -765,6 +766,18 @@
   border-radius: 10px;
   background: rgba(20, 24, 34, 0.94);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+}
+
+/* 서랍이 열려 있을 때(지표 서랍의 마을 목록에서 연 경우 포함) 점검 카드가 서랍 뒤에 가려지지 않게 한다:
+   넓은 화면은 서랍 왼쪽에 두고, 좁은 화면은 서랍 위에 띄운다 */
+.v2-app.has-drawer .village-card {
+  z-index: 23;
+}
+
+@media (min-width: 1200px) {
+  .v2-app.has-drawer .village-card {
+    right: calc(min(392px, 100vw - 24px) + 12px);
+  }
 }
 
 .village-card-head {
@@ -1145,6 +1158,32 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* 지표 서랍의 마을 줄: 눌러 경로 점검 카드를 연다(키보드로도 닿는다) */
+.region-zero-btn {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.region-zero-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.v2-copy-fallback {
+  user-select: all;
+  word-break: break-all;
 }
 
 /* 관찰 노트 카드 */

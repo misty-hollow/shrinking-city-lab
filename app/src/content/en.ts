@@ -833,6 +833,7 @@ export const en: Copy = {
       copyCode: 'Copy code',
       copyLink: 'Copy link',
       copied: 'Copied',
+      copyFailed: 'Couldn’t copy. Select it and copy it yourself:',
       comparePlaceholder: 'e.g. GJ15-1202203302',
       compareApply: 'Compare',
       compareClear: 'Clear',

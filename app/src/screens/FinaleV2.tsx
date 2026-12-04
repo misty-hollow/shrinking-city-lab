@@ -18,7 +18,7 @@ import type { Hillshade } from '../stage/hillshade'
 import type { World } from '../stage/world'
 import type { Act4Tab } from '../state/campaign'
 import { type MissionResult, comboFor, missionNumber } from '../state/results'
-import { Badge, Cells } from '../ui/common'
+import { Badge, Cells, onTabListKeyDown } from '../ui/common'
 import { KPI_KEYS, KPI_NAME, fmtKpi } from '../ui/kpiText'
 import { type LandscapePoint, LandscapeV2 } from '../ui/LandscapeV2'
 import { MiniMap } from '../ui/MiniMap'
@@ -95,13 +95,14 @@ export function FinaleV2(p: Props) {
   return (
     <div className={`v2-act4${isOverlay3D ? ' is-3d-mode' : ' is-sheet-mode'}`}>
       <div className="v2-act4-bar" data-occlude>
-        <div className="v2-act4-tabs" role="tablist" aria-label={copy.world.finaleTabs}>
+        <div className="v2-act4-tabs" role="tablist" aria-label={copy.world.finaleTabs} onKeyDown={onTabListKeyDown}>
           {(['board', 'overlap', 'table', 'landscape', 'compromise'] as const).map((t) => (
             <button
               key={t}
               type="button"
               role="tab"
               aria-selected={p.tab === t}
+              tabIndex={p.tab === t ? 0 : -1}
               className={`v2-tab-btn${p.tab === t ? ' is-active' : ''}`}
               onClick={() => p.onTab(t)}
             >

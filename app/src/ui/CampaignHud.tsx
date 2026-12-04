@@ -391,7 +391,7 @@ export function Act3Hud({
       <div className="v2-dial" role="radiogroup" aria-label={copy.threshold.label}>
         {([10, 15, 20] as const).map((t) => {
           const active = state.T === t
-          const seen = state.triedThresholds.includes(t)
+          const seen = state.act3Tried.includes(t)
           return (
             <button
               key={t}

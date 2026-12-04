@@ -31,6 +31,8 @@ interface Props {
   onSelectEmd(m: number | null): void
   onHoverEmd(m: number | null): void
   onEmphasis(e: 'worst' | 'zero' | 'thick' | null): void
+  /** 마을 경로 점검 카드 열기(3D 클릭 없이 키보드·목록으로) */
+  onSelectVillage(i: number): void
   onClose(): void
 }
 
@@ -49,6 +51,7 @@ export function MetricsDrawer({
   onSelectEmd,
   onHoverEmd,
   onEmphasis,
+  onSelectVillage,
   onClose,
 }: Props) {
   const [sortLow, setSortLow] = useState(true)
@@ -109,6 +112,9 @@ export function MetricsDrawer({
                   onPointerLeave={(e) => {
                     if (e.pointerType === 'mouse') onEmphasis(null)
                   }}
+                  // 키보드로 지표 이름 단추에 오면 마우스와 같은 강조를 보여 준다
+                  onFocus={() => onEmphasis(emph)}
+                  onBlur={() => onEmphasis(null)}
                 >
                   <div className="drawer-kpi-main">
                     <button
@@ -214,11 +220,19 @@ export function MetricsDrawer({
                   <ul className="region-zero-ul">
                     {selZeroVillages.slice(0, 10).map((i) => (
                       <li key={scenario.villages[i].id}>
-                        <span>{scenario.villages[i].name}</span>
-                        <span className="num">
-                          {people(scenario.villages[i].pop)}
-                          {unreachSet.has(i) ? ` · ${copy.region.unreachable(T)}` : ''}
-                        </span>
+                        {/* 마을을 눌러 도로망 경로 점검 카드를 연다(3D 지도를 클릭하지 않아도 된다) */}
+                        <button
+                          type="button"
+                          className="region-zero-btn"
+                          aria-label={`${scenario.villages[i].name} ${copy.v2.villageCard.title}`}
+                          onClick={() => onSelectVillage(i)}
+                        >
+                          <span>{scenario.villages[i].name}</span>
+                          <span className="num">
+                            {people(scenario.villages[i].pop)}
+                            {unreachSet.has(i) ? ` · ${copy.region.unreachable(T)}` : ''}
+                          </span>
+                        </button>
                       </li>
                     ))}
                   </ul>

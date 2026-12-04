@@ -92,10 +92,16 @@ export function codeFromSearch(search = typeof window !== 'undefined' ? window.l
   return raw ? decodeShareCode(raw) : null
 }
 
-/** 공유 링크 생성(현재 origin + pathname + ?code=...) */
-export function shareLinkFor(code: string): string {
-  if (typeof window === 'undefined') return `?code=${encodeURIComponent(code)}`
-  const url = new URL(window.location.href)
+/**
+ * 공유 링크 생성(현재 origin + pathname + ?code=..., 화면 언어 ?lang=만 함께).
+ * 전시 모드(?kiosk=1) 같은 다른 주소 설정은 싣지 않는다: 받은 사람의 화면이 90초 무입력 복귀 모드로 열리지 않게 한다.
+ */
+export function shareLinkFor(code: string, href = typeof window !== 'undefined' ? window.location.href : ''): string {
+  if (!href) return `?code=${encodeURIComponent(code)}`
+  const here = new URL(href)
+  const url = new URL(here.origin + here.pathname)
+  const lang = here.searchParams.get('lang')
+  if (lang) url.searchParams.set('lang', lang)
   url.searchParams.set('code', code)
   return url.toString()
 }

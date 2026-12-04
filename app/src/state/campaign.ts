@@ -68,7 +68,7 @@ export interface CampaignState {
   compromiseAlloc: number[] | null
   /** 서막에서 의당→반포 첫 이동을 마쳤는가 */
   prologueDone: boolean
-  /** 지금까지 체험한 기준 시간들(관찰 노트 「10분의 절벽」 판정) */
+  /** 지소에 1일 이상 놓인 지도로 체험한 기준 시간들(관찰 노트 「10분의 절벽」 판정, 빈 지도에서 누른 기준은 세지 않는다) */
   triedThresholds: Threshold[]
   /** 이번 3막에서 눌러 본 기준 시간들(10·20분을 모두 본 뒤 4막으로 간다, 설계안 v2.0 §2 3장) */
   act3Tried: Threshold[]
@@ -246,7 +246,19 @@ function snap(s: CampaignState, kind: HistoryEntry['kind'], extra?: { fromJ?: nu
   return { alloc: [...s.alloc], budget: s.budget, T: s.T, kind, ...extra }
 }
 
+/**
+ * 관찰 노트 「10분의 절벽」은 지소에 1일 이상 놓인 지도로 본 기준 시간만 센다(설계안 v2.0, 빈 지도 제외).
+ * 모든 동작 뒤에 지금 지도가 비어 있지 않으면 지금 기준 시간을 기록한다: 빈 지도에서 10·20분을 누른 뒤 하루를 놓아도 열리지 않는다.
+ */
 export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignState {
+  const n = campaignStep(s, a)
+  if (total(n.alloc) >= 1 && !n.triedThresholds.includes(n.T)) {
+    return { ...n, triedThresholds: [...n.triedThresholds, n.T] }
+  }
+  return n
+}
+
+function campaignStep(s: CampaignState, a: CampaignAction): CampaignState {
   switch (a.type) {
     case 'RESET_ALL':
       return initialCampaignState(a.current)
@@ -386,7 +398,6 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         T: 15,
         alloc,
         referenceAlloc: null,
-        triedThresholds: addTried(s.triedThresholds, 15),
         act3Tried: [15],
         debrief: null,
         history: [],
@@ -527,7 +538,6 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         alloc,
         budget: last.budget,
         T: last.T,
-        triedThresholds: addTried(s.triedThresholds, last.T),
         prologueDone: pd ?? s.prologueDone,
         history: s.history.slice(0, -1),
       }
@@ -552,7 +562,6 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
       return {
         ...s,
         T: a.T,
-        triedThresholds: addTried(s.triedThresholds, a.T),
         act3Tried: s.screen === 'act3' ? addTried(s.act3Tried, a.T) : s.act3Tried,
       }
 
@@ -586,7 +595,6 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         alloc: [...slot.alloc],
         budget: slot.budget,
         T: slot.T,
-        triedThresholds: addTried(s.triedThresholds, slot.T),
         history: pushHist(s.history, snap(s, 'reset')),
       }
     }

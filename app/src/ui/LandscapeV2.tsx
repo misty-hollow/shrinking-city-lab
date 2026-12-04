@@ -16,6 +16,7 @@ import { useRef, useState } from 'react'
 import { copy } from '../content/copy'
 import type { LandscapeCombo, Scenario } from '../data/types'
 import { days1, int, people, weekDays } from '../engine/format'
+import { onTabListKeyDown } from './common'
 
 export type AxisMode = 'meanWorst' | 'meanCov3' | 'worstCov3'
 
@@ -128,13 +129,14 @@ export function LandscapeV2({ combo, scenario, points }: Props) {
 
   return (
     <div className="landscape-v2">
-      <div className="lv2-axes" role="tablist" aria-label={copy.debrief.landscape}>
+      <div className="lv2-axes" role="tablist" aria-label={copy.debrief.landscape} onKeyDown={onTabListKeyDown}>
         {(['meanWorst', 'meanCov3', 'worstCov3'] as const).map((mode) => (
           <button
             key={mode}
             type="button"
             role="tab"
             aria-selected={axis === mode}
+            tabIndex={axis === mode ? 0 : -1}
             className={`toggle btn-small${axis === mode ? ' is-on' : ''}`}
             onClick={() => setAxis(mode)}
           >

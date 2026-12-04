@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react'
 
 import { copy } from '../content/copy'
 import type { DataClass } from '../data/types'
@@ -10,17 +10,41 @@ import type { Change } from '../engine/compare'
  */
 export function useDialogFocus<T extends HTMLElement>(open: boolean) {
   const headRef = useRef<T>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (!open) return
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // 연 단추를 기억한다. 이미 이 창 안에 있는 포커스(개발 모드의 효과 재실행 등)는 연 단추로 치지 않는다
+    const active = document.activeElement
+    const box = headRef.current?.closest('aside') ?? null
+    if (active instanceof HTMLElement && active !== document.body && !box?.contains(active)) openerRef.current = active
     headRef.current?.focus({ preventScroll: true })
     return () => {
-      const active = document.activeElement
-      const lost = !active || active === document.body || !active.isConnected
+      const now = document.activeElement
+      const lost = !now || now === document.body || !now.isConnected
+      const opener = openerRef.current
       if (lost && opener && opener.isConnected) opener.focus({ preventScroll: true })
     }
   }, [open])
   return headRef
+}
+
+/**
+ * role="tablist" 방향키 규약(WAI-ARIA 탭): ←/→(또는 ↑/↓)로 옆 탭, Home/End로 처음·끝 탭에 가며 그 탭을 바로 고른다.
+ * 탭 단추는 고른 것만 tabIndex=0, 나머지는 -1로 둔다(Tab 한 번으로 탭 묶음을 지나간다).
+ */
+export function onTabListKeyDown(e: KeyboardEvent<HTMLElement>): void {
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')]
+  const at = tabs.indexOf(document.activeElement as HTMLButtonElement)
+  if (at < 0) return
+  let next = -1
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (at + 1) % tabs.length
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (at - 1 + tabs.length) % tabs.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = tabs.length - 1
+  if (next < 0) return
+  e.preventDefault()
+  tabs[next].focus()
+  tabs[next].click()
 }
 
 /** 데이터 배지. 세 분류는 모양이 다르다(설계안 8-2): 꽉 찬 사각 / 테두리 사각 / 둥근 점선. */

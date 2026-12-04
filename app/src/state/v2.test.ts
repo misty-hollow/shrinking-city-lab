@@ -17,7 +17,7 @@ import { planMove } from '../stage/lightPlan'
 import { act3Ready, campaignReducer, initialCampaignState, showingReferenceAlloc } from './campaign'
 import { DISCOVERY_IDS, type DiscoveryId, evaluateDiscoveries } from './discoveries'
 import { makeEvaluate } from './results'
-import { decodeShareCode, encodeShareCode } from './shareCode'
+import { decodeShareCode, encodeShareCode, shareLinkFor } from './shareCode'
 
 const dataDir = resolve(__dirname, '../../public/data')
 const scenario = JSON.parse(readFileSync(resolve(dataDir, 'scenario.json'), 'utf-8')) as Scenario
@@ -476,5 +476,45 @@ describe('v2 review fixes (2026-12-04): reference layouts and the Act 3 gate', (
     s = campaignReducer(s, { type: 'ENTER_ACT5' })
     expect(s.alloc).toEqual(landscape.missions.m1.reference.x)
     expect(showingReferenceAlloc(s)).toBe(true)
+  })
+})
+
+describe('v2 review fixes (2026-12-04): low-severity items', () => {
+  const cur = scenario.current_allocation
+
+  it('builds share links with only the code (and the screen language), never the kiosk flag', () => {
+    expect(shareLinkFor('GJ15-1202203302', 'https://geoleobom.kr/play/?kiosk=1&lang=vi&code=OLD#x')).toBe(
+      'https://geoleobom.kr/play/?lang=vi&code=GJ15-1202203302',
+    )
+    expect(shareLinkFor('GJ10-1111111111', 'http://localhost:5199/?kiosk=1')).toBe('http://localhost:5199/?code=GJ10-1111111111')
+  })
+
+  it('counts a time threshold for the 10-minute cliff note only while some clinic has a day', () => {
+    let s = initialCampaignState(cur)
+    s = campaignReducer(s, { type: 'ENTER_ACT5', initialAlloc: cur, initialBudget: 15, initialT: 15 })
+    s = campaignReducer(s, { type: 'CLEAR_ALL' })
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 10 })
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 20 })
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 15 })
+    s = campaignReducer(s, { type: 'INC', j: J.banpo })
+    expect(s.triedThresholds).not.toContain(10)
+    expect(s.triedThresholds).not.toContain(20)
+    // 하루라도 놓인 지도에서 바꾼 기준은 센다(지도에 하루를 놓는 순간의 기준도 센다)
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 10 })
+    expect(s.triedThresholds).toContain(10)
+    s = campaignReducer(s, { type: 'CLEAR_ALL' })
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 20 })
+    expect(s.triedThresholds).not.toContain(20)
+    s = campaignReducer(s, { type: 'INC', j: J.banpo })
+    expect(s.triedThresholds).toContain(20)
+  })
+
+  it('keeps the prologue move when Act 1 is entered with keepCurrent (top bar from the prologue)', () => {
+    let s = initialCampaignState(cur)
+    s = campaignReducer(s, { type: 'START_PROLOGUE', current: cur, fresh: true })
+    s = campaignReducer(s, { type: 'MOVE', fromJ: J.uidang, toJ: J.banpo, prologueUidang: J.uidang, prologueBanpo: J.banpo })
+    s = campaignReducer(s, { type: 'ENTER_ACT1', keepCurrent: true, current: cur })
+    expect(s.alloc[J.banpo]).toBe(1)
+    expect(s.alloc[J.uidang]).toBe(4)
   })
 })

@@ -827,6 +827,7 @@ export const vi: Copy = {
       copyCode: 'Chép mã',
       copyLink: 'Chép liên kết',
       copied: 'Đã chép',
+      copyFailed: 'Không chép được. Hãy tự chọn và chép:',
       comparePlaceholder: 'VD: GJ15-1202203302',
       compareApply: 'Chồng so sánh',
       compareClear: 'Tắt so sánh',

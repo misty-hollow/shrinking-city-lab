@@ -11,6 +11,7 @@ import { copy } from '../content/copy'
 import type { Scenario } from '../data/types'
 import { allocDays, dec, people, roadMinutes, weekDays } from '../engine/format'
 import { type Model, type Threshold, facilitiesReaching, nearestFacility } from '../engine/kpi'
+import { useDialogFocus } from './common'
 
 interface Props {
   scenario: Scenario
@@ -28,6 +29,8 @@ interface Props {
 }
 
 export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDays, overlap, onClose }: Props) {
+  // 열리면 마을 이름으로 포커스를 옮기고, 닫히면 연 곳(지표 서랍의 마을 단추 등)으로 돌려준다
+  const headRef = useDialogFocus<HTMLHeadingElement>(true)
   const v = scenario.villages[villageIndex]
   const emd = scenario.emds.find((e) => e.id === v.emd)
   const reach = facilitiesReaching(model, villageIndex, T)
@@ -39,7 +42,9 @@ export function VillageCard({ scenario, model, villageIndex, T, alloc, villageDa
       <div className="village-card-head">
         <div>
           <span className="village-card-eyebrow">{copy.v2.villageCard.title}</span>
-          <h3>{v.name}</h3>
+          <h3 ref={headRef} tabIndex={-1}>
+            {v.name}
+          </h3>
           <p className="village-card-sub num">{copy.v2.villageCard.pop(emd?.name ?? '', people(v.pop))}</p>
         </div>
         <button type="button" className="btn btn-small" onClick={onClose}>
