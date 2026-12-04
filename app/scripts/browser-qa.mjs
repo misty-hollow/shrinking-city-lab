@@ -291,7 +291,16 @@ async function fitsCheck(page, label) {
         }
         const range = document.createRange()
         range.selectNodeContents(n)
-        for (const q of range.getClientRects()) {
+        // 글자 상자 높이는 글꼴의 위·아래 여백(명조 Hahmlet은 큼)을 다 담아 줄 간격보다 크다. 줄 높이로 줄여 잰다.
+        // 단 글자 크기보다 작게는 줄이지 않아, 줄 간격이 글자보다 좁아 실제로 포개지는 것은 그대로 잡힌다
+        const pcs = getComputedStyle(n.parentElement)
+        const fs = parseFloat(pcs.fontSize)
+        const lh = pcs.lineHeight === 'normal' ? Infinity : parseFloat(pcs.lineHeight)
+        const keepH = Math.max(fs, lh)
+        for (const q0 of range.getClientRects()) {
+          const mid = (q0.top + q0.bottom) / 2
+          const h = Math.min(q0.height, keepH)
+          const q = { left: q0.left, right: q0.right, width: q0.width, height: h, top: mid - h / 2, bottom: mid + h / 2 }
           const r = { left: Math.max(q.left, clip.left), top: Math.max(q.top, clip.top), right: Math.min(q.right, clip.right), bottom: Math.min(q.bottom, clip.bottom) }
           if (q.width > 1 && q.height > 1 && r.right - r.left > 1 && r.bottom - r.top > 1) boxes.push({ r, t: n.textContent.trim().slice(0, 24), el: n.parentElement, root })
         }

@@ -65,12 +65,19 @@ function uiFamily(): string {
     : "'Pretendard Variable', 'Pretendard', 'Malgun Gothic', system-ui, sans-serif"
 }
 
-/** 이 이미지에 쓰이는 글자의 글꼴 조각을 미리 받는다(동적 부분 글꼴이라 아직 안 받은 글자가 있을 수 있다). */
+/** 서사 글꼴(이중 목소리, UI_DESIGN_SYSTEM §4): 제목·미션 이름·맺음 문장. 수치·표·출처는 uiFamily(). Hahmlet은 베트남어 글자도 있다 */
+const DISPLAY_FAMILY = "'Hahmlet Variable', 'Hahmlet', 'Nanum Myeongjo', 'Batang', serif"
+
+/** 이 이미지에 쓰이는 글자의 글꼴 조각을 미리 받는다(동적 부분 글꼴이라 아직 안 받은 글자가 있을 수 있다).
+ * 명조가 늦게 오면 대체 글꼴로 저장되므로 그리기 전에 기다린다. */
 async function loadFonts(texts: string[]): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
   const sample = [...new Set(texts.join(''))].join('')
   const fam = uiFamily()
-  await Promise.all([400, 600, 700, 800].map((w) => document.fonts.load(`${w} 16px ${fam}`, sample).catch(() => [])))
+  await Promise.all([
+    ...[400, 500, 600, 700].map((w) => document.fonts.load(`${w} 16px ${fam}`, sample).catch(() => [])),
+    ...[500, 600].map((w) => document.fonts.load(`${w} 40px ${DISPLAY_FAMILY}`, sample).catch(() => [])),
+  ])
 }
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
@@ -100,8 +107,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 }
 
 /** 폭을 넘으면 글자 크기를 줄여 한 줄에 맞춘다 */
-function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, px: number, maxW: number, minPx = 9): void {
-  const fam = uiFamily()
+function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, px: number, maxW: number, minPx = 9, fam = uiFamily()): void {
   let size = px
   ctx.font = `${weight} ${size}px ${fam}`
   while (size > minPx && ctx.measureText(text).width > maxW) {
@@ -112,6 +118,10 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, px
 
 function setFont(ctx: CanvasRenderingContext2D, weight: number, px: number): void {
   ctx.font = `${weight} ${px}px ${uiFamily()}`
+}
+
+function setDisplay(ctx: CanvasRenderingContext2D, weight: number, px: number): void {
+  ctx.font = `${weight} ${px}px ${DISPLAY_FAMILY}`
 }
 
 /** 배지(실제 자료 = 실선, 게임 가정 = 점선). 오른쪽 끝 x를 돌려준다 */
@@ -314,7 +324,7 @@ function drawColumn(ctx: CanvasRenderingContext2D, x: number, y: number, w: numb
 
   // 미션 이름
   ctx.fillStyle = C.text
-  fitText(ctx, copy.missions[m].name, 700, 20, inner)
+  fitText(ctx, copy.missions[m].name, 600, 20, inner, 9, DISPLAY_FAMILY)
   ctx.fillText(copy.missions[m].name, x + pad, cy + 18)
   cy += 32
 
@@ -562,12 +572,14 @@ export async function renderResultImage(input: ResultImageInput): Promise<HTMLCa
   setFont(ctx, 600, 13)
   ctx.fillText(copy.product, M, M + 10)
   ctx.fillStyle = C.text
-  setFont(ctx, 800, 40)
+  setDisplay(ctx, 600, 40)
+  ctx.letterSpacing = '1px'
   ctx.fillText(copy.scenario, M, M + 56)
   const titleW = ctx.measureText(copy.scenario).width
+  ctx.letterSpacing = '0px'
   ctx.fillStyle = C.text2
-  fitText(ctx, copy.subtitle, 500, 16, W - M * 2 - titleW - 380)
-  ctx.fillText(copy.subtitle, M + titleW + 20, M + 54)
+  fitText(ctx, copy.subtitle, 500, 16, W - M * 2 - titleW - 384)
+  ctx.fillText(copy.subtitle, M + titleW + 24, M + 54)
   ctx.textAlign = 'right'
   const name = input.name.trim()
   if (name) {
@@ -609,12 +621,12 @@ export async function renderResultImage(input: ResultImageInput): Promise<HTMLCa
   // 읽는 법
   y = drawLegend(ctx, M, y, W - M) + 36
 
-  // 맺음 문장
-  ctx.fillStyle = C.text
-  setFont(ctx, 600, 15)
+  // 맺음 문장(서사 글꼴, 따뜻한 크림색)
+  ctx.fillStyle = '#f0e8d8'
+  setDisplay(ctx, 500, 16)
   for (const line of wrap(ctx, copy.finale.closing, W - M * 2).slice(0, 3)) {
     ctx.fillText(line, M, y)
-    y += 22
+    y += 24
   }
 
   // 바닥: 자료 기준 · 정책을 추천하지 않음 · 주소

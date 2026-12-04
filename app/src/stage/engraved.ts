@@ -79,7 +79,7 @@ export class EngravedLabels {
     this.items.push(this.make(city.x, city.y, 'city'))
     // 글꼴이 늦게 오면 다시 그린다(처음에는 대체 글꼴).
     if (typeof document !== 'undefined' && document.fonts) {
-      Promise.all([document.fonts.load(`600 100px ${DISPLAY_FONT}`), document.fonts.load(`600 60px ${uiFont()}`)])
+      Promise.all([document.fonts.load(`600 100px ${DISPLAY_FONT}`), document.fonts.load(`500 64px ${DISPLAY_FONT}`), document.fonts.load(`600 60px ${uiFont()}`)])
         .then(() => {
           this.fontsReady = true
           this.items.forEach((it, k) => {
@@ -162,9 +162,13 @@ export class EngravedLabels {
     const city = it.kind === 'city'
     ctx.shadowColor = 'rgba(18,16,12,0.6)'
     ctx.shadowBlur = 10
-    ctx.fillStyle = city ? 'rgba(62,58,52,0.92)' : 'rgba(246,238,222,0.96)'
-    ctx.font = city ? `650 64px ${DISPLAY_FONT}` : `600 104px ${DISPLAY_FONT}`
-    if (city) ctx.shadowColor = 'rgba(255,255,255,0.5)'
+    // 시내(범위 밖)는 땅보다 밝은 잉크 + 어두운 그림자: 어두운 글씨에 흰 그림자는 황혼 땅 위에서 뭉개졌다(2026-12-04 글꼴 검토)
+    ctx.fillStyle = city ? 'rgba(226,222,214,0.72)' : 'rgba(246,238,222,0.96)'
+    ctx.font = city ? `500 64px ${DISPLAY_FONT}` : `600 104px ${DISPLAY_FONT}`
+    if (city) {
+      ctx.shadowColor = 'rgba(12,14,20,0.78)'
+      ctx.shadowBlur = 12
+    }
     const unit = !city && !hasHangul(name) ? /^(.+)-(eup|myeon)$/.exec(name) : null
     if (hasHangul(name)) spaced(ctx, name, CW / 2, city ? 136 : 118, city ? 8 : 30)
     else if (unit) {
@@ -174,13 +178,14 @@ export class EngravedLabels {
       const third = !!(sub || worstTag)
       fitFont(ctx, 600, third ? 78 : 86, DISPLAY_FONT, unit[1], 5, LATIN_NAME_W)
       spaced(ctx, unit[1], CW / 2, third ? 80 : 98, 5)
-      ctx.font = `600 ${third ? 36 : 44}px ${DISPLAY_FONT}`
-      ctx.globalAlpha = 0.9
-      spaced(ctx, unit[2], CW / 2, third ? 120 : 146, third ? 10 : 12)
+      // 단위(eup·myeon)는 작고 가늘어 등불·지형에 묻혔다: 조금 크게, 덜 투명하게, 자간은 조금 좁게
+      ctx.font = `600 ${third ? 42 : 48}px ${DISPLAY_FONT}`
+      ctx.globalAlpha = 0.94
+      spaced(ctx, unit[2], CW / 2, third ? 122 : 148, third ? 8 : 10)
       ctx.globalAlpha = 1
     } else {
       const sp = city ? 2 : 6
-      fitFont(ctx, city ? 650 : 600, city ? 58 : 92, DISPLAY_FONT, name, sp, LATIN_MAX_W)
+      fitFont(ctx, city ? 500 : 600, city ? 58 : 92, DISPLAY_FONT, name, sp, LATIN_MAX_W)
       spaced(ctx, name, CW / 2, city ? 136 : 118, sp)
     }
     if (sub || worstTag) {

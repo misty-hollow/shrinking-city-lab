@@ -230,7 +230,9 @@ export function Act1Hud({
       <div className="v2-hero-row">
         <div>
           <span className="small">{copy.v2.act1.tensionLabel}</span>
-          <strong className="v2-hero-num num">{people(liveK.zeroPop)}</strong>
+          <strong className="v2-hero-num num">
+            <HeroValue text={people(liveK.zeroPop)} />
+          </strong>
         </div>
         <span className="v2-target-chip">{copy.v2.act1.goalLabel}</span>
       </div>
@@ -302,7 +304,9 @@ export function Act2Hud({
       </div>
       <h2 className="v2-hud-q" data-screen-heading tabIndex={-1}>{question}</h2>
       <div className="v2-hero-row">
-        <strong className="v2-hero-num num">{heroVal}</strong>
+        <strong className="v2-hero-num num">
+          <HeroValue text={heroVal} />
+        </strong>
         <span className="v2-target-chip num">{copy.missionCard.targetLabel(targetVal)}</span>
       </div>
       <div className="v2-gauge" aria-hidden="true">
@@ -576,5 +580,17 @@ export function ReflectionOverlay({
         </button>
       </div>
     </aside>
+  )
+}
+
+/** 큰 수치의 숫자와 단위를 나눠 숫자를 또렷하게(「865명」 → 865 + 명). 숫자로 시작하지 않는 값(「탄천면 주 1.0일」)은 그대로 */
+function HeroValue({ text }: { text: string }) {
+  const m = /^([+−-]?[\d.,]+)(\s?\D+)$/u.exec(text)
+  if (!m) return <>{text}</>
+  return (
+    <>
+      {m[1]}
+      <span className="v2-hero-unit">{m[2]}</span>
+    </>
   )
 }
