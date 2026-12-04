@@ -1,5 +1,5 @@
 /**
- * Shrinking City Lab 소리 청취 파일 — 실제 앱의 소리 엔진(src/audio)을 실제 빛의 계획(실제 행렬)으로
+ * 닿는 날 소리 청취 파일 — 실제 앱의 소리 엔진(src/audio)을 실제 빛의 계획(실제 행렬)으로
  * 브라우저에서 오프라인 렌더링해 WAV로 남긴다. 사람이 게임을 하지 않고도 모든 소리를 차례로 들어 볼 수 있다.
  *
  * 무엇을 만드나: qa-shots/sound/now/*.wav(48 kHz 16비트 스테레오) + qa-shots/sound/index.html(듣기 표).
@@ -28,12 +28,12 @@ const page = await browser.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 await page.goto(BASE)
-await page.waitForSelector('.center-card h1', { timeout: 30000 })
+await page.waitForSelector('.v2-title-actions', { timeout: 30000 })
 
 const renders = await page.evaluate(async () => {
   const { loadAppData } = await import('/src/data/load.ts')
   const { buildModel, computeKpis } = await import('/src/engine/kpi.ts')
-  const { planOp, planThreshold, EMBER_MS } = await import('/src/stage/lightPlan.ts')
+  const { planOp, planMove, planThreshold, EMBER_MS } = await import('/src/stage/lightPlan.ts')
   const { lightCues, briefingCues } = await import('/src/audio/cues.ts')
   const { renderCues } = await import('/src/audio/sound.ts')
   const { BRIEF_EMBER_MS, BRIEF_STEP_MS } = await import('/src/screens/Cards.tsx')
@@ -58,6 +58,17 @@ const renders = await page.evaluate(async () => {
     const plan = planOp(model, seq++, j, dir, T, b, a, reduced)
     const level = Math.max(0, Math.ceil((dir > 0 ? after : alloc)[j]) - 1)
     return { cues: lightCues(plan, { level, clinicPan: panX(sc.facilities[j].x), villagePan }), after }
+  }
+  // v2 드래그: 지소 → 지소로 하루 옮기기(빠지는 쪽 등칸이 꺼지고 받는 쪽이 켜진다). App의 doMove와 같은 소리 묶음
+  function mv(alloc, fromJ, toJ, T) {
+    const after = alloc.slice()
+    after[fromJ] -= 1
+    after[toJ] += 1
+    const b = computeKpis(model, alloc, T).villageDays
+    const a = computeKpis(model, after, T).villageDays
+    const plan = planMove(model, seq++, fromJ, toJ, T, b, a, false)
+    const level = Math.max(0, Math.ceil(after[toJ]) - 1)
+    return { cues: lightCues(plan, { level, clinicPan: panX(sc.facilities[toJ].x), fromPan: panX(sc.facilities[fromJ].x), villagePan }), after }
   }
   function thr(alloc, from, to) {
     const b = computeKpis(model, alloc, from).villageDays
@@ -134,6 +145,48 @@ const renders = await page.evaluate(async () => {
   push([{ name: 'confirm' }], 0, undefined)
   add('17-session', '한 판의 한 토막(약 14초): 더하기·빼기·기준 변경·막힘·목표 달성·확정', session)
 
+  // ── v2 「다섯 번의 저녁」에서 새로 나는 소리(설계안 v2.0 Phase 4: 드래그·발견 소리 다듬기) ──
+  add('18-drag-pickup-x3', 'v2 불씨를 집어 들 때 세 번(0.7초 간격)', [0, 700, 1400].map((at, q) => ({ at, cues: [{ name: 'dragPickup', pan: -0.3 + q * 0.3 }] })))
+  add('19-discovery', 'v2 관찰 노트가 기록될 때', one([{ name: 'discovery' }]))
+  // 서막: 의당 칩을 집어(집는 소리) 약 0.9초 끌어 반포에 놓는다(옮기기) — 같은 순간 노트 1(반포)이 열린다
+  const pro = mv(cur, J.uidang, J.banpo, 15)
+  add('20-prologue-move', 'v2 서막: 의당에서 불빛을 집어 반포로 옮기기(노트 없이)', [
+    { at: 0, cues: [{ name: 'dragPickup', pan: panX(sc.facilities[J.uidang].x) }] },
+    { at: 900, cues: pro.cues, group: 'light' },
+  ])
+  add('21-prologue-move-note', 'v2 서막 그대로 + 같은 순간 관찰 노트 기록(실제 게임에서 나는 그대로)', [
+    { at: 0, cues: [{ name: 'dragPickup', pan: panX(sc.facilities[J.uidang].x) }] },
+    { at: 900, cues: pro.cues, group: 'light' },
+    { at: 900, cues: [{ name: 'discovery' }] },
+  ])
+  // 1막 한 토막(약 12초): 끌어 옮기기 세 번, 막힘, 하루 덜기·트레이에서 끌어 놓기, 확정
+  alloc = [0, 1, 2, 0, 1, 4, 0, 0, 0, 2]
+  const act1 = []
+  t = 0
+  const pushAt = (cues, dt, group) => {
+    act1.push({ at: t, cues, group })
+    t += dt
+  }
+  for (const [f, to] of [
+    [J.uidang, J.yugu],
+    [J.uidang, J.jeongan],
+    [J.sinpung, J.useong],
+  ]) {
+    pushAt([{ name: 'dragPickup', pan: panX(sc.facilities[f].x) }], 800)
+    const m = mv(alloc, f, to, 15)
+    pushAt(m.cues, 1700, 'light')
+    alloc = m.after
+  }
+  pushAt([{ name: 'deny' }], 900)
+  const d = op(alloc, J.tancheon, -1, 15)
+  pushAt(d.cues, 1400, 'light')
+  alloc = d.after
+  pushAt([{ name: 'dragPickup', pan: 0 }], 700)
+  const pl = op(alloc, J.sagok, 1, 15)
+  pushAt(pl.cues, 2200, 'light')
+  pushAt([{ name: 'confirm' }], 0)
+  add('22-act1-session', 'v2 1막 한 토막(약 12초): 끌어 옮기기 세 번·막힘·덜기·트레이에서 끌어 놓기·확정', act1)
+
   const b64 = (f32) => {
     const u8 = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength)
     let s = ''
@@ -200,7 +253,7 @@ table{border-collapse:collapse;width:100%;max-width:1100px}td,th{padding:8px 10p
 th{font-size:12px;color:#a9a294;font-weight:600;letter-spacing:.04em}audio{width:260px;height:32px}.num{font-variant-numeric:tabular-nums;color:#a9a294;font-size:13px}
 </style>
 <h1>소리 청취 표</h1>
-<p>실제 앱의 소리 엔진을 실제 빛의 계획으로 렌더링한 파일입니다(음량 정규화 없음 — 앱에서 나는 크기 그대로). 같은 스피커·같은 볼륨으로 차례로 들어 보세요.</p>
+<p>실제 앱의 소리 엔진을 실제 빛의 계획으로 렌더링한 파일입니다(음량 정규화 없음 — 앱에서 나는 크기 그대로). 같은 스피커·같은 볼륨으로 차례로 들어 보세요. 18번부터는 v2에서 새로 생긴 소리(불씨 집기·옮기기·관찰 노트)입니다.</p>
 <table><thead><tr><th>장면</th><th>지금</th><th class="num">최고</th>${hasBefore ? '<th>이전(v0.4 첫 소리)</th>' : ''}</tr></thead><tbody>
 ${rows
   .map(

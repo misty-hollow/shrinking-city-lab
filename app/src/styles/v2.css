@@ -599,9 +599,13 @@
 
 .ember-tray {
   position: fixed;
-  left: 50%;
+  /* left: 50% + translate로 가운데 두면 자동 폭이 화면 절반으로 묶여 좁은 화면에서 글이 세 줄로 접힌다.
+     양옆을 16px로 열고 내용 폭(fit-content)으로 가운데 둔다 */
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  margin-inline: auto;
   bottom: 16px;
-  translate: -50% 0;
   z-index: 18;
   display: flex;
   align-items: center;
@@ -1257,8 +1261,11 @@
 .v2-act4-bar {
   position: fixed;
   top: calc(var(--v2-topbar-h, 48px) + 8px);
-  left: 50%;
-  translate: -50% 0;
+  /* 트레이와 같은 이유로 left: 50% 대신 양옆을 열고 가운데 둔다(1024 겹쳐 보기에서 탭이 세로로 쌓이던 문제) */
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  margin-inline: auto;
   z-index: 19;
   display: flex;
   align-items: center;
@@ -1274,7 +1281,8 @@
 
 .v2-act4.is-sheet-mode .v2-act4-bar {
   position: static;
-  translate: none;
+  width: auto;
+  margin-inline: 0;
   max-width: none;
   border-radius: 0;
   border-left: 0;
@@ -1426,7 +1434,8 @@
 
 .v2-alloc-bars {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  /* 칸 폭은 지소 이름 길이와 상관없이 10등분(영어·베트남어 긴 이름이 칸을 밀어 판 밖으로 넘치지 않게) */
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 3px;
   padding: 8px 4px;
   border-radius: 6px;
@@ -1530,7 +1539,7 @@
 /* 4막 겹쳐 보기 & 0.3% 타협(3D 무대 위 좌측 패널) */
 .v2-overlap-card,
 .v2-compromise-card {
-  top: calc(var(--v2-topbar-h, 48px) + 64px);
+  top: calc(var(--v2-topbar-h, 48px) + var(--v2-act4-bar-h, 48px) + 16px);
   width: 332px;
 }
 
@@ -1844,12 +1853,14 @@
 
 .v2-compare-input {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .v2-text-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 150px;
+  /* 배분 코드(GJ15-0000000000)가 다 보이는 폭은 지킨다 */
+  min-width: 15ch;
   height: 32px;
   padding: 0 8px;
   border-radius: 4px;
@@ -1924,12 +1935,13 @@
 .v2-app {
   --v2-topbar-h: 48px;
   --v2-tray-space: 80px;
+  --v2-act4-bar-h: 48px;
 }
 
 /* 4막 겹쳐 보기·타협 카드는 하단 트레이 위에서 끝난다 */
 .v2-overlap-card,
 .v2-compromise-card {
-  max-height: calc(100vh - var(--v2-topbar-h, 48px) - 76px - var(--v2-tray-space, 80px));
+  max-height: calc(100vh - var(--v2-topbar-h, 48px) - var(--v2-act4-bar-h, 48px) - 28px - var(--v2-tray-space, 80px));
 }
 
 /* 터치로 끄는 불씨: 손가락 위로 띄운 만큼 조금 크게 */
@@ -2123,4 +2135,19 @@
   .v2-hud-card {
     max-height: calc(100vh - var(--v2-topbar-h, 48px) - var(--v2-tray-space, 80px) - 32px);
   }
+}
+
+/* 지표·노트 서랍은 하단 트레이를 덮지 않게 트레이 위에서 끝낸다(좁은 화면·긴 번역에서 확정 단추가 서랍 밑에 깔리던 문제).
+   트레이가 없는 화면은 --v2-tray-space가 8px이다 */
+.v2-drawer {
+  bottom: calc(var(--v2-tray-space, 0px) + 8px);
+  border-bottom: 1px solid rgba(238, 231, 218, 0.16);
+  border-bottom-left-radius: 12px;
+}
+/* 4막 나란히 보기: 로마자 지소 이름은 열 칸에 가로로 다 들어가지 않아 세로로 세운다(한국어 두 글자는 그대로) */
+html:not([lang='ko']) .v2-alloc-bar small {
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  line-height: 1.1;
+  white-space: nowrap;
 }

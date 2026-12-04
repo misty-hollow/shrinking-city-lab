@@ -579,7 +579,12 @@ export class StageController {
     this.insets = { ...i }
     this.occluders = rects
     this.resize(true)
-    if (this.atOverview) this.preset(this.viewMode, first || !this.view || !!this.view.reducedMotion)
+    if (!this.atOverview) return
+    const moving = this.tween
+    this.preset(this.viewMode, first || !this.view || !!this.view.reducedMotion)
+    // 막을 옮긴 직후처럼 전체 시점으로 가는 중에 판 크기가 조금씩 바뀌면(조작마다 카드 글이 바뀜) 새로 출발하지 않고 목적지만 고친다.
+    // 그러지 않으면 바뀔 때마다 0.6초 이동이 처음부터 다시 시작해 카메라가 몇 초 동안 기어간다
+    if (moving && this.tween && this.tween !== moving) this.tween = { ...this.tween, t0: moving.t0, dur: moving.dur, from: moving.from, fromPos: moving.fromPos }
   }
 
   preset(name: 'overview' | 'north' | 'top', instant = false): void {
@@ -623,8 +628,12 @@ export class StageController {
     this.dirty = true
   }
 
-  private readonly onAnchorFocus = (): void => {
+  private readonly onAnchorFocus = (e: FocusEvent): void => {
     this.dirty = true
+    // 키보드로 화면 밖·HUD 뒤에 흐려 둔 말풍선에 왔으면 전체 시점(또는 위에서 보기)으로 돌아가 보이게 한다
+    if (e.type !== 'focusin' || !this.keyboardInput || !(e.target instanceof HTMLElement)) return
+    const anchor = e.target.closest<HTMLElement>('[data-anchor]')
+    if (anchor?.classList.contains('is-occluded') && !this.atOverview) this.preset(this.isTop ? 'top' : 'overview')
   }
 
   /** 읍·면 초점 이동(설계안 6-2: 읍·면 클릭·더블클릭만 카메라를 움직인다). */
@@ -1506,10 +1515,16 @@ export class StageController {
         if (!s.ok) {
           // 화면 밖: 숨긴다. 단 포커스가 있는 말풍선(키보드로 고른 채 W A S D·끌기로 지도를 옮김)은 visibility를 끄면
           // 포커스가 몸으로 빠지므로, 흐리기만 해서(is-occluded, 층은 overflow: hidden) 포커스와 + − ↑ ↓ 조작을 지킨다
-          if (el.contains(document.activeElement)) {
+          // 키보드로 고르는 조작(v2 지소 칩, tabindex=0)도 숨기지 않고 흐리기만 한다: visibility를 끄면 Tab·↑↓·포커스로 닿지 못해
+          // 화면 밖 지소를 키보드로 조절할 수 없다. 그 칩에 키보드 포커스가 오면 onAnchorFocus가 전체 시점으로 돌린다
+          if (el.contains(document.activeElement) || el.querySelector('[tabindex="0"]')) {
             el.style.visibility = ''
             el.classList.add('is-occluded')
-            if (Number.isFinite(s.x) && Number.isFinite(s.y)) el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`
+            if (Number.isFinite(s.x) && Number.isFinite(s.y)) {
+              const x = Math.min(this.width, Math.max(0, s.x))
+              const y = Math.min(this.height, Math.max(0, s.y))
+              el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
+            }
           } else {
             el.style.visibility = 'hidden'
             el.classList.remove('is-occluded')

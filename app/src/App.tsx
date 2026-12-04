@@ -219,6 +219,10 @@ function GameV2({
   resumeRef: MutableRefObject<CampaignState | null>
 }) {
   useAudioUnlock()
+  useEffect(() => {
+    // 개발·검사용: 소리 엔진 상태(운영 빌드에는 없다). 브라우저 QA·소리 청취 스크립트가 읽기만 한다
+    if (import.meta.env.DEV) (window as unknown as { __sclSound?: unknown }).__sclSound = sound
+  }, [])
   const reduced = useReducedMotion()
   const { scenario, geometry, landscape, manifest } = data
 
@@ -285,6 +289,12 @@ function GameV2({
   const [webglFailed, setWebglFailed] = useState(false)
   /** 스크린리더 라이브 영역 문장(조작 결과·기준 변경·관찰 노트) */
   const [live, setLive] = useState('')
+  /** 마지막 조작 문장을 알린 시각: 같은 조작으로 관찰 노트가 열리면 노트 문장을 덮어쓰지 않고 뒤에 잇는다 */
+  const liveAtRef = useRef(0)
+  const announce = useCallback((text: string) => {
+    liveAtRef.current = performance.now()
+    setLive(text)
+  }, [])
   const appRef = useRef<HTMLDivElement>(null)
   /** 왼쪽 카드의 오른쪽 끝(px). 좁은 화면에서 3D 섬이 카드 뒤로 깔리지 않게 무대 왼쪽 여백으로 쓴다 */
   const [leftCardRight, setLeftCardRight] = useState(0)
@@ -372,7 +382,10 @@ function GameV2({
       for (const id of newly) {
         addToast(copy.v2.notes.unlockedToast(copy.v2.notes.items[id].title), 'gain')
       }
-      setLive(newly.map((id) => copy.v2.notes.unlockedToast(copy.v2.notes.items[id].title)).join(' '))
+      // 노트를 연 조작(옮기기·더하기·기준 바꾸기)의 문장이 방금 나갔다면 그 뒤에 이어 읽힌다(조작 결과가 사라지지 않게)
+      const noteText = newly.map((id) => copy.v2.notes.unlockedToast(copy.v2.notes.items[id].title)).join(' ')
+      const fresh = performance.now() - liveAtRef.current < 600
+      setLive((prev) => (fresh && prev ? `${prev} ${noteText}` : noteText))
     }
   }, [state.screen, state.alloc, state.budget, state.T, liveK, selectedVillage, selectedEmd, triedSet, unlockedSet, unlockedNotes, scenario, model, landscape, addToast, playerMade])
 
@@ -436,7 +449,7 @@ function GameV2({
     }
     // 거부음·토스트(aria-hidden)만으로는 스크린리더가 막힌 이유를 모른다: 라이브 영역에도 알린다
     const why = empty ? copy.v2.tray.blockedEmpty : dir > 0 ? copy.world.preview.blockedMax : copy.world.preview.blockedNone
-    setLive(`${scenario.facilities[j].short}: ${why}`)
+    announce(`${scenario.facilities[j].short}: ${why}`)
   }, [state.alloc, state.budget, addToast, scenario])
 
   const doInc = useCallback(
@@ -470,7 +483,7 @@ function GameV2({
       dispatch({ type: 'INC', j, prologueUidang: uidangIdx, prologueBanpo: banpoIdx })
       triggerLanding(j)
       pushPopFromDiff(j, liveK, afterK, 1)
-      setLive(copy.live(scenario.facilities[j].short, allocDays(next[j]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
+      announce(copy.live(scenario.facilities[j].short, allocDays(next[j]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
     [state.alloc, state.budget, state.T, model, scenario, liveK, reduced, uidangIdx, banpoIdx, triggerDenied, triggerLanding, pushPopFromDiff],
   )
@@ -496,7 +509,7 @@ function GameV2({
       )
       dispatch({ type: 'DEC', j })
       pushPopFromDiff(j, liveK, afterK, -1)
-      setLive(copy.live(scenario.facilities[j].short, next[j] <= 0 ? copy.facility.closed : allocDays(next[j]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
+      announce(copy.live(scenario.facilities[j].short, next[j] <= 0 ? copy.facility.closed : allocDays(next[j]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
     [state.alloc, state.T, model, scenario, liveK, reduced, triggerDenied, pushPopFromDiff],
   )
@@ -533,7 +546,7 @@ function GameV2({
       pushPopFromDiff(toJ, liveK, afterK, 1)
       // 옮긴 곳과 함께 덜어낸 지소의 남은 날도 알린다
       const fromDays = next[fromJ] <= 0 ? copy.facility.closed : allocDays(next[fromJ])
-      setLive(
+      announce(
         copy.live(
           `${scenario.facilities[fromJ].short} ${fromDays} → ${scenario.facilities[toJ].short}`,
           allocDays(next[toJ]),
@@ -561,7 +574,7 @@ function GameV2({
         'light',
       )
       dispatch({ type: 'SET_THRESHOLD', T })
-      setLive(copy.liveThreshold(T, weekDays(afterK.meanDays), people(afterK.zeroPop)))
+      announce(copy.liveThreshold(T, weekDays(afterK.meanDays), people(afterK.zeroPop)))
     },
     [state.T, state.alloc, model, liveK, reduced],
   )
@@ -671,6 +684,8 @@ function GameV2({
 
   // 막 이동 시 카메라·선택 상태 정리
   const clearTransient = useCallback(() => {
+    // 앞 장면의 소식(예: 3막에서 연 관찰 노트)이 다음 화면의 탭·표 위에 남지 않게 함께 걷는다(노트 기록·낭독은 그대로)
+    setToasts([])
     setSelectedFacility(null)
     setSelectedVillage(null)
     setSelectedEmd(null)
@@ -977,6 +992,9 @@ function GameV2({
       const tr = tray?.getBoundingClientRect()
       const traySpace = tr && tr.height > 0 ? Math.max(0, Math.round(window.innerHeight - tr.top)) : 8
       root.style.setProperty('--v2-tray-space', `${traySpace}px`)
+      // 4막 겹쳐 보기·타협: 탭 막대가 좁은 화면·긴 번역에서 두 줄이 되면 왼쪽 카드를 그만큼 내린다
+      const a4 = root.querySelector<HTMLElement>('.v2-act4.is-3d-mode .v2-act4-bar')
+      root.style.setProperty('--v2-act4-bar-h', `${a4 ? Math.round(a4.getBoundingClientRect().height) : 48}px`)
       const cr = card?.getBoundingClientRect()
       const right = cr && cr.width > 0 && cr.left < window.innerWidth / 2 ? Math.round(cr.right) : 0
       setLeftCardRight((prev) => (Math.abs(prev - right) > 2 ? right : prev))
@@ -984,7 +1002,7 @@ function GameV2({
     measure()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     if (ro) {
-      for (const sel of ['.v2-topbar', '.ember-tray', '.v2-hud-card']) {
+      for (const sel of ['.v2-topbar', '.ember-tray', '.v2-hud-card', '.v2-act4-bar']) {
         const el = root.querySelector(sel)
         if (el) ro.observe(el)
       }

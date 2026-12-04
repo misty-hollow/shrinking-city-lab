@@ -124,6 +124,44 @@ export function LandscapeV2({ combo, scenario, points }: Props) {
   const colorOf = (k: LandscapePoint['kind']) =>
     k === 'compromise' ? '#7FE6D7' : k === 'current' ? '#B9B5AD' : k === 'm1' ? '#FFD772' : k === 'm2' ? '#7FA8FF' : '#F2A365'
 
+  // 점 이름표 자리: 두 결과가 거의 같은 자리에 찍히면(예: 미션 1과 미션 3이 둘 다 평균 2.8·최하위 0) 이름표가 겹친다.
+  // 먼저 모든 점을 장애물로 두고, 점마다 위 → 아래 → 오른쪽 → 왼쪽 → 한 줄 더 위·아래 순으로 판 안에서 겹치지 않는 첫 자리를 고른다.
+  const labelSpots = (() => {
+    const estW = (t: string) => [...t].reduce((a, ch) => a + (/[ᄀ-ᇿ㄰-㆏가-힣]/.test(ch) ? 11.2 : 6.6), 0)
+    type Box = { x0: number; x1: number; y0: number; y1: number }
+    const hit = (a: Box, b: Box) => a.x0 < b.x1 + 2 && b.x0 < a.x1 + 2 && a.y0 < b.y1 + 1 && b.y0 < a.y1 + 1
+    const placed: Box[] = points.map((pt) => {
+      const x = sx(getX(pt))
+      const y = sy(getY(pt))
+      return { x0: x - 7, x1: x + 7, y0: y - 7, y1: y + 7 }
+    })
+    const cands: { dx: number; dy: number; anchor: 'middle' | 'start' | 'end' }[] = [
+      { dx: 0, dy: -11, anchor: 'middle' },
+      { dx: 0, dy: 21, anchor: 'middle' },
+      { dx: 11, dy: 4, anchor: 'start' },
+      { dx: -11, dy: 4, anchor: 'end' },
+      { dx: 0, dy: -25, anchor: 'middle' },
+      { dx: 0, dy: 35, anchor: 'middle' },
+      { dx: 11, dy: -10, anchor: 'start' },
+      { dx: -11, dy: -10, anchor: 'end' },
+    ]
+    return points.map((pt, own) => {
+      const cx = sx(getX(pt))
+      const cy = sy(getY(pt))
+      const w = estW(pt.label)
+      const boxOf = (c: (typeof cands)[number]): Box => {
+        const x = cx + c.dx
+        const x0 = c.anchor === 'middle' ? x - w / 2 : c.anchor === 'start' ? x : x - w
+        return { x0, x1: x0 + w, y0: cy + c.dy - 10, y1: cy + c.dy + 3 }
+      }
+      const inside = (b: Box) => b.x0 >= 2 && b.x1 <= W - 2 && b.y0 >= 2 && b.y1 <= H - m.b + 12
+      const others = (b: Box) => placed.some((q, i) => i !== own && hit(b, q))
+      const pick = cands.find((c) => inside(boxOf(c)) && !others(boxOf(c))) ?? cands.find((c) => inside(boxOf(c))) ?? cands[0]
+      placed.push(boxOf(pick))
+      return { x: cx + pick.dx, y: cy + pick.dy, anchor: pick.anchor }
+    })
+  })()
+
   const tipOf = (label: string, p: { mean: number; worst: number; cov3: number }) =>
     `${label} · ${copy.kpi.meanDays} ${weekDays(p.mean)} · ${copy.kpi.worst} ${weekDays(p.worst)} · ${copy.kpi.cov3} ${people(p.cov3)}`
 
@@ -186,12 +224,11 @@ export function LandscapeV2({ combo, scenario, points }: Props) {
           </g>
         ))}
 
-        {points.map((pt) => {
+        {points.map((pt, idx) => {
           const cx = sx(getX(pt))
           const cy = sy(getY(pt))
           const col = colorOf(pt.kind)
-          const alignEnd = cx > W - 95
-          const dy = cy < m.t + 26 ? 18 : -11
+          const spot = labelSpots[idx]
           return (
             <g key={pt.id} {...tipHandlers(tipOf(pt.label, pt))}>
               <circle cx={cx} cy={cy} r="14" fill="transparent" />
@@ -208,12 +245,12 @@ export function LandscapeV2({ combo, scenario, points }: Props) {
                 <circle cx={cx} cy={cy} r="6.5" fill={col} stroke={GROUND} strokeWidth="2" />
               )}
               <text
-                x={cx + (alignEnd ? -8 : 0)}
-                y={cy + dy}
+                x={spot.x}
+                y={spot.y}
                 fontSize="11"
                 fontWeight="700"
                 fill={col}
-                textAnchor={alignEnd ? 'end' : 'middle'}
+                textAnchor={spot.anchor}
                 stroke={GROUND}
                 strokeWidth="3.5"
                 paintOrder="stroke"
