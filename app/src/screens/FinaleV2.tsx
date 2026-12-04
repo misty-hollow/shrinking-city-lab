@@ -45,7 +45,8 @@ interface Props {
   onTab(tab: Act4Tab): void
   onOverlapFocus(cat: number | null): void
   onSaveCompromise(): void
-  onLoadCompromiseBase(alloc: readonly number[]): void
+  /** fromReference: 확정 기록이 없어 참고 배분을 불러올 때 */
+  onLoadCompromiseBase(alloc: readonly number[], fromReference: boolean): void
   onShareImage(): void
   onOpenLab(): void
 }
@@ -123,7 +124,9 @@ export function FinaleV2(p: Props) {
           <header className="v2-act4-head">
             <div>
               <span className="v2-eyebrow">{copy.v2.act4.eyebrow}</span>
-              <h1>{copy.finale.title}</h1>
+              <h1 data-screen-heading tabIndex={-1}>
+                {copy.finale.title}
+              </h1>
               <p className="v2-act4-lead">{finaleLead(results)}</p>
             </div>
             <div className="v2-act4-badges">
@@ -395,7 +398,7 @@ export function FinaleV2(p: Props) {
             <span className="small">{copy.v2.act4.compromise.loadFrom}</span>
             <div className="v2-pill-row">
               {results.map((r, i) => (
-                <button key={r.mission} type="button" className="btn btn-small" onClick={() => p.onLoadCompromiseBase(r.alloc)}>
+                <button key={r.mission} type="button" className="btn btn-small" onClick={() => p.onLoadCompromiseBase(r.alloc, r.source === 'reference')}>
                   {copy.finale.col(i + 1)}
                 </button>
               ))}

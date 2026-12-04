@@ -13,7 +13,7 @@ import type { Manifest, Scenario } from '../data/types'
 import { type KpiKey, kpiDeltas, unreachableVillages, zeroVillages } from '../engine/compare'
 import { allocDays, dec, people, weekDays } from '../engine/format'
 import type { Kpis, Model, Threshold } from '../engine/kpi'
-import { Badge, Delta, DeltaLegend } from './common'
+import { Badge, Delta, DeltaLegend, useDialogFocus } from './common'
 import { KPI_NAME, diffText, fmtKpi } from './kpiText'
 
 interface Props {
@@ -53,6 +53,7 @@ export function MetricsDrawer({
 }: Props) {
   const [sortLow, setSortLow] = useState(true)
   const [openInfo, setOpenInfo] = useState<KpiKey | null>(null)
+  const headRef = useDialogFocus<HTMLHeadingElement>(open)
 
   if (!open) return null
 
@@ -81,7 +82,9 @@ export function MetricsDrawer({
       <div className="v2-drawer-head">
         <div>
           <span className="v2-drawer-eyebrow">{copy.hud.kpiTitle}</span>
-          <h2>{copy.v2.hud.drawerOpen}</h2>
+          <h2 ref={headRef} tabIndex={-1}>
+            {copy.v2.hud.drawerOpen}
+          </h2>
         </div>
         <button type="button" className="btn btn-small" onClick={onClose}>
           {copy.region.close}

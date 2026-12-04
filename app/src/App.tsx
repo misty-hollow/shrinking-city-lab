@@ -52,6 +52,7 @@ import {
   initialCampaignState,
   isCompromiseShape,
   nextAct2Mission,
+  showingReferenceAlloc,
 } from './state/campaign'
 import { type DiscoveryId, evaluateDiscoveries, loadDiscoveries, saveDiscoveries } from './state/discoveries'
 import { finaleResults, makeEvaluate } from './state/results'
@@ -233,6 +234,8 @@ function GameV2({
   const [state, dispatch] = useReducer(campaignReducer, scenario.current_allocation, (cur): CampaignState => {
     if (resumeRef.current) return resumeRef.current
     const init = initialCampaignState(cur)
+    // 공유 링크(?code=)로 열면 실험실에서 그 배분을 1:1 겹쳐 보기 비교 대상으로 둔다(설계안 v2.0 §2 5장).
+    // 내 지도는 지금 실제 일정에서 출발하고, 링크의 배분을 내가 만든 배분으로 세지 않는다.
     const fromUrl = codeFromSearch()
     if (fromUrl) {
       return {
@@ -240,7 +243,8 @@ function GameV2({
         screen: 'act5',
         budget: fromUrl.budget,
         T: fromUrl.T,
-        alloc: fromUrl.alloc,
+        alloc: [...cur],
+        compareCode: { code: fromUrl.canonical, budget: fromUrl.budget, T: fromUrl.T, alloc: fromUrl.alloc },
       }
     }
     return init
@@ -330,13 +334,15 @@ function GameV2({
   // 관찰 노트 자동 발견 판정.
   // 지금 지도의 배분을 플레이어가 직접 만들었는가: 조작 가능한 화면이거나, 3막에서 확정한 갈래(또는 현재 실제 10일)를 볼 때만.
   // 3막의 아직 확정하지 않은 갈래(참고 배분)·4막 결과 화면의 배분으로는 배분 모양 노트를 열지 않는다.
+  // 4막 타협·실험실에 참고 배분을 불러온 그대로일 때도 세지 않는다(한 칸이라도 바꾸면 플레이어 배분).
   const playerMade =
-    state.screen === 'prologue' ||
-    state.screen === 'act1' ||
-    state.screen === 'act2' ||
-    state.screen === 'act5' ||
-    (state.screen === 'act4' && state.act4Tab === 'compromise') ||
-    (state.screen === 'act3' && (state.act3Source === 'current' || Boolean(state.results[state.act3Source])))
+    !showingReferenceAlloc(state) &&
+    (state.screen === 'prologue' ||
+      state.screen === 'act1' ||
+      state.screen === 'act2' ||
+      state.screen === 'act5' ||
+      (state.screen === 'act4' && state.act4Tab === 'compromise') ||
+      (state.screen === 'act3' && (state.act3Source === 'current' || Boolean(state.results[state.act3Source]))))
   const triedSet = useMemo(() => new Set<Threshold>(state.triedThresholds), [state.triedThresholds])
   const unlockedSet = useMemo(() => new Set<DiscoveryId>(unlockedNotes), [unlockedNotes])
 
@@ -424,10 +430,14 @@ function GameV2({
     setDenied({ j, key })
     sound.play('deny', { pan: stageRef.current?.clinicPan(j) ?? 0 })
     window.setTimeout(() => setDenied((cur) => (cur?.key === key ? null : cur)), 280)
-    if (dir > 0 && remaining(state.alloc, state.budget) < 1) {
+    const empty = dir > 0 && remaining(state.alloc, state.budget) < 1
+    if (empty) {
       addToast(copy.v2.tray.blockedEmpty, 'same')
     }
-  }, [state.alloc, state.budget, addToast])
+    // 거부음·토스트(aria-hidden)만으로는 스크린리더가 막힌 이유를 모른다: 라이브 영역에도 알린다
+    const why = empty ? copy.v2.tray.blockedEmpty : dir > 0 ? copy.world.preview.blockedMax : copy.world.preview.blockedNone
+    setLive(`${scenario.facilities[j].short}: ${why}`)
+  }, [state.alloc, state.budget, addToast, scenario])
 
   const doInc = useCallback(
     (j: number) => {
@@ -521,7 +531,16 @@ function GameV2({
       setSelectedFacility(toJ)
       triggerLanding(toJ)
       pushPopFromDiff(toJ, liveK, afterK, 1)
-      setLive(copy.live(scenario.facilities[toJ].short, allocDays(next[toJ]), weekDays(afterK.meanDays), people(afterK.zeroPop)))
+      // 옮긴 곳과 함께 덜어낸 지소의 남은 날도 알린다
+      const fromDays = next[fromJ] <= 0 ? copy.facility.closed : allocDays(next[fromJ])
+      setLive(
+        copy.live(
+          `${scenario.facilities[fromJ].short} ${fromDays} → ${scenario.facilities[toJ].short}`,
+          allocDays(next[toJ]),
+          weekDays(afterK.meanDays),
+          people(afterK.zeroPop),
+        ),
+      )
     },
     [state.alloc, state.T, model, scenario, liveK, reduced, uidangIdx, banpoIdx, triggerDenied, triggerLanding, pushPopFromDiff],
   )
@@ -609,7 +628,8 @@ function GameV2({
           e.preventDefault()
           dispatch({ type: 'UNDO', prologueUidang: uidangIdx, prologueBanpo: banpoIdx })
         }
-      } else if (e.key === 'r' || e.key === 'R') {
+      } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Ctrl+R·Cmd+R(새로고침)는 브라우저에 맡긴다
         e.preventDefault()
         setIsTop(false)
         stageRef.current?.preset('overview')
@@ -994,6 +1014,34 @@ function GameV2({
     }
   }, [kiosk])
 
+  // 키보드·스크린리더 포커스(설계안 접근성 불변식):
+  // - 막이 바뀌면(2막 미션 포함) 새 화면의 제목으로 포커스를 옮긴다. 눌렀던 단추가 사라져 포커스가 문서 맨 앞으로 떨어지지 않게 한다.
+  // - 확정 뒤 성찰 창은 스스로 제목에 포커스를 둔다. [다시 조정]으로 닫으면 트레이의 확정 단추로 돌려준다.
+  const screenKey = `${state.screen}:${state.screen === 'act2' ? state.act2Mission : ''}`
+  const lastScreenKeyRef = useRef(screenKey)
+  const wasDebriefRef = useRef(false)
+  useEffect(() => {
+    if (state.debrief) {
+      wasDebriefRef.current = true
+      return
+    }
+    const changed = lastScreenKeyRef.current !== screenKey
+    const fromDebrief = wasDebriefRef.current
+    lastScreenKeyRef.current = screenKey
+    wasDebriefRef.current = false
+    if (!changed && !fromDebrief) return
+    const raf = window.requestAnimationFrame(() => {
+      const root = appRef.current
+      if (!root) return
+      if (!changed) {
+        root.querySelector<HTMLElement>('.ember-tray .btn-primary')?.focus()
+        return
+      }
+      root.querySelector<HTMLElement>('[data-screen-heading]')?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [screenKey, state.debrief])
+
   const trayPrimary = useMemo(() => {
     if (state.screen === 'act1') {
       return {
@@ -1239,11 +1287,17 @@ function GameV2({
           }}
           onOverlapFocus={(cat) => dispatch({ type: 'SET_OVERLAP_FOCUS', cat })}
           onSaveCompromise={saveCompromise}
-          onLoadCompromiseBase={(alloc) => dispatch({ type: 'LOAD_COMPROMISE_BASE', alloc })}
+          onLoadCompromiseBase={(alloc, fromReference) => dispatch({ type: 'LOAD_COMPROMISE_BASE', alloc, fromReference })}
           onShareImage={() => setShareOpen(true)}
           onOpenLab={() => {
             clearTransient()
-            dispatch({ type: 'ENTER_ACT5', initialAlloc: fResults[1].alloc, initialBudget: 15, initialT: 15 })
+            dispatch({
+              type: 'ENTER_ACT5',
+              initialAlloc: fResults[1].alloc,
+              initialBudget: 15,
+              initialT: 15,
+              fromReference: fResults[1].source === 'reference',
+            })
           }}
         />
       )}

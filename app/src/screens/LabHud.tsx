@@ -82,7 +82,9 @@ export function LabHud(p: Props) {
   return (
     <aside className="v2-hud-card v2-lab-card" data-occlude>
       <div className="v2-hud-top">
-        <span className="v2-eyebrow">{copy.v2.act5.eyebrow}</span>
+        <span className="v2-eyebrow" data-screen-heading tabIndex={-1}>
+          {copy.v2.act5.eyebrow}
+        </span>
         {state.budget === 10 ? (
           <Badge cls="REAL_DATA">{copy.v2.act5.budgetNote(10)}</Badge>
         ) : (

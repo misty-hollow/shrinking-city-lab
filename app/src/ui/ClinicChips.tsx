@@ -56,6 +56,8 @@ export function ClinicChips(p: ClinicChipsProps) {
 
   const onKey = (j: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!p.interactive) return
+    // 칩 안의 조절 바 단추([−]/[+])에서 올라온 키는 그 단추가 처리한다(여기서 가로채면 [−]의 Enter가 +1이 된다)
+    if (e.target !== e.currentTarget) return
     const ok = p.allowed(j)
     if (e.key === '+' || e.key === '=' || e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()

@@ -5,6 +5,7 @@
 
 import { copy } from '../content/copy'
 import { DISCOVERY_IDS, type DiscoveryId } from '../state/discoveries'
+import { useDialogFocus } from './common'
 
 interface Props {
   open: boolean
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function FieldNotesDrawer({ open, unlocked, onClose }: Props) {
+  const headRef = useDialogFocus<HTMLHeadingElement>(open)
   if (!open) return null
   return (
     <aside className="v2-drawer v2-notes-drawer" role="dialog" aria-label={copy.v2.notes.title} data-occlude>
@@ -21,7 +23,9 @@ export function FieldNotesDrawer({ open, unlocked, onClose }: Props) {
           <span className="v2-drawer-eyebrow num">
             {unlocked.size} / {DISCOVERY_IDS.length}
           </span>
-          <h2>{copy.v2.notes.title}</h2>
+          <h2 ref={headRef} tabIndex={-1}>
+            {copy.v2.notes.title}
+          </h2>
           <p className="small">{copy.v2.notes.subtitle}</p>
         </div>
         <button type="button" className="btn btn-small" onClick={onClose}>

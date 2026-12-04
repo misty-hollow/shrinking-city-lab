@@ -2,6 +2,7 @@
  * v2 캠페인 최소 HUD, 상단 막대, 타이틀·서막·1~3막 카드 및 스포일러 없는 성찰 오버레이.
  */
 
+import { useEffect, useRef } from 'react'
 import { copy } from '../content/copy'
 import type { Landscape, Manifest, Scenario } from '../data/types'
 import { kpiDeltas, lostVillages, missionStatus, villageChangeCounts } from '../engine/compare'
@@ -13,6 +14,7 @@ import {
   type Act3Source,
   type CampaignState,
   type V2Screen,
+  act3Ready,
   nextAct2Mission,
 } from '../state/campaign'
 import { DISCOVERY_IDS } from '../state/discoveries'
@@ -133,7 +135,7 @@ export function TitleOverlay({
   return (
     <section className="v2-title-overlay" data-occlude>
       <span className="v2-eyebrow">{copy.v2.title.eyebrow}</span>
-      <h1 className="v2-title-h1">
+      <h1 className="v2-title-h1" data-screen-heading tabIndex={-1}>
         {copy.v2.title.headline.map((line) => (
           <span key={line}>{line}</span>
         ))}
@@ -182,7 +184,7 @@ export function PrologueHud({
   return (
     <section className="v2-hud-card" data-occlude>
       <span className="v2-eyebrow">{copy.v2.prologue.eyebrow}</span>
-      <h2 className="v2-hud-q">{copy.v2.prologue.question}</h2>
+      <h2 className="v2-hud-q" data-screen-heading tabIndex={-1}>{copy.v2.prologue.question}</h2>
       <p className="v2-hud-body">
         {done
           ? copy.v2.prologue.guideDone(diff.gained.length, people(gainedPop), diff.thinner.length + diff.lost.length)
@@ -224,7 +226,7 @@ export function Act1Hud({
         <span className="v2-eyebrow">{copy.v2.act1.eyebrow}</span>
         <Badge cls="REAL_DATA">{copy.briefing.realBadge(manifest.display_dates.schedule)}</Badge>
       </div>
-      <h2 className="v2-hud-q">{copy.v2.act1.question}</h2>
+      <h2 className="v2-hud-q" data-screen-heading tabIndex={-1}>{copy.v2.act1.question}</h2>
       <div className="v2-hero-row">
         <div>
           <span className="small">{copy.v2.act1.tensionLabel}</span>
@@ -298,7 +300,7 @@ export function Act2Hud({
           <Badge cls="SIMULATION_ASSUMPTION">{copy.badges.assumed5}</Badge>
         </span>
       </div>
-      <h2 className="v2-hud-q">{question}</h2>
+      <h2 className="v2-hud-q" data-screen-heading tabIndex={-1}>{question}</h2>
       <div className="v2-hero-row">
         <strong className="v2-hero-num num">{heroVal}</strong>
         <span className="v2-target-chip num">{copy.missionCard.targetLabel(targetVal)}</span>
@@ -357,9 +359,8 @@ export function Act3Hud({
   const k10 = computeKpis(model, state.alloc, 10)
   const k15 = computeKpis(model, state.alloc, 15)
   const k20 = computeKpis(model, state.alloc, 20)
-  const tried10 = state.triedThresholds.includes(10)
-  const tried20 = state.triedThresholds.includes(20)
-  const ready = tried10 && tried20
+  // 이번 3막에서 10분과 20분을 모두 눌러 본 뒤 4막으로 간다(설계안 v2.0 §2 3장). 다른 화면에서 눌러 본 기록은 세지 않는다
+  const ready = act3Ready(state)
   // 아직 확정하지 않은 갈래(2-1·2-2·2-3)를 고르면 미리 계산된 참고 배분이 들어온다: 그 사실을 함께 보여 준다
   const isReference = (id: Act3Source) => id !== 'current' && !state.results[id]
   const showingReference = isReference(state.act3Source)
@@ -372,8 +373,19 @@ export function Act3Hud({
 
   return (
     <section className="v2-hud-card v2-act3-card" data-occlude>
-      <span className="v2-eyebrow">{copy.v2.act3.eyebrow}</span>
-      <h2 className="v2-hud-q">{copy.v2.act3.question}</h2>
+      <div className="v2-hud-top">
+        <span className="v2-eyebrow">{copy.v2.act3.eyebrow}</span>
+        {/* 2장 배분(실제 10일 + 가정 5일)과 현재 실제 10일을 구분해 표시한다 */}
+        {state.act3Source === 'current' ? (
+          <Badge cls="REAL_DATA">{copy.badges.real10}</Badge>
+        ) : (
+          <span className="v2-badge-pair">
+            <Badge cls="REAL_DATA">{copy.badges.real10}</Badge>
+            <Badge cls="SIMULATION_ASSUMPTION">{copy.badges.assumed5}</Badge>
+          </span>
+        )}
+      </div>
+      <h2 className="v2-hud-q" data-screen-heading tabIndex={-1}>{copy.v2.act3.question}</h2>
       <p className="small">{copy.v2.act3.sub}</p>
 
       <div className="v2-dial" role="radiogroup" aria-label={copy.threshold.label}>
@@ -419,10 +431,22 @@ export function Act3Hud({
       {state.T === 20 && <p className="small">{copy.v2.act3.blindspot20}</p>}
 
       <div className="v2-hud-actions">
-        <button type="button" className="btn btn-primary" onClick={onNext}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!ready}
+          aria-describedby={ready ? undefined : 'v2-act3-tried-hint'}
+          onClick={() => {
+            if (ready) onNext()
+          }}
+        >
           {copy.v2.act3.next}
         </button>
-        {!ready && <span className="small">{copy.v2.act3.triedHint}</span>}
+        {!ready && (
+          <span className="small" id="v2-act3-tried-hint">
+            {copy.v2.act3.triedHint}
+          </span>
+        )}
       </div>
     </section>
   )
@@ -445,6 +469,12 @@ export function ReflectionOverlay({
   onProceed(): void
 }) {
   const deb = state.debrief
+  // 확정 단추가 트레이와 함께 사라지므로, 성찰 창이 열리면 제목으로 포커스를 옮겨 스크린리더가 결과를 읽게 한다
+  const headRef = useRef<HTMLHeadingElement>(null)
+  const debKey = deb ? `${deb.kind}:${deb.mission ?? ''}` : ''
+  useEffect(() => {
+    if (debKey) headRef.current?.focus({ preventScroll: true })
+  }, [debKey])
   if (!deb) return null
 
   if (deb.kind === 'act1') {
@@ -455,7 +485,9 @@ export function ReflectionOverlay({
     return (
       <aside className="v2-reflection" role="dialog" aria-label={copy.v2.act1.debriefTitle} data-occlude>
         <span className="v2-eyebrow">{copy.v2.act1.eyebrow}</span>
-        <h2>{copy.v2.act1.debriefTitle}</h2>
+        <h2 ref={headRef} tabIndex={-1}>
+          {copy.v2.act1.debriefTitle}
+        </h2>
         <p className="v2-ref-body num">
           {copy.v2.act1.debriefVsReal(people(k15.zeroPop), people(currentK.zeroPop), trend)}{' '}
           {copy.v2.act1.debriefBody(people(k15.zeroPop), weekDays(k15.meanDays), people(k15.cov3Pop))}
@@ -501,7 +533,9 @@ export function ReflectionOverlay({
           <Badge cls="SIMULATION_ASSUMPTION">{copy.badges.assumed5}</Badge>
         </span>
       </div>
-      <h2>{copy.v2.act2.debriefTitle(copy.missions[m].name)}</h2>
+      <h2 ref={headRef} tabIndex={-1}>
+        {copy.v2.act2.debriefTitle(copy.missions[m].name)}
+      </h2>
       <p className="v2-ref-verdict num">
         <strong>{copy.world.verdict(res.status.achieved)}</strong> {copy.world.rank(res.status.topPercent)}
       </p>

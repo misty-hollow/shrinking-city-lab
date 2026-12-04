@@ -405,6 +405,19 @@
   pointer-events: none;
 }
 
+/* 키보드 포커스: 칩 묶음(.chip-wrap)에는 테두리를 그리지 않으므로, 지금 포커스가 있는 지소의 이름표에 전역과 같은 포커스 테두리를 그린다 */
+.v2-chips .chip-wrap:focus-visible .chip-head {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* 막 전환·성찰 창에서 포커스를 옮겨 받는 제목(tabindex=-1): 키보드로 온 경우에만 테두리를 보인다 */
+.v2-app [data-screen-heading]:focus:not(:focus-visible),
+.v2-reflection h2:focus:not(:focus-visible),
+.v2-drawer h2:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .v2-chips .chip-head {
   display: inline-flex;
   align-items: center;

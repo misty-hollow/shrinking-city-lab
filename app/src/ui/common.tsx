@@ -1,8 +1,27 @@
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useEffect, useId, useRef } from 'react'
 
 import { copy } from '../content/copy'
 import type { DataClass } from '../data/types'
 import type { Change } from '../engine/compare'
+
+/**
+ * 서랍·대화상자 포커스: 열리면 제목(tabIndex=-1)으로 포커스를 옮기고, 닫힐 때 포커스가 사라진 채(문서 맨 앞)라면 연 단추로 돌려준다.
+ * 닫는 사이 다른 단추를 눌러 포커스가 이미 옮겨 갔으면 그대로 둔다. 컴포넌트가 닫혀 null을 돌려주기 전에 부른다.
+ */
+export function useDialogFocus<T extends HTMLElement>(open: boolean) {
+  const headRef = useRef<T>(null)
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    headRef.current?.focus({ preventScroll: true })
+    return () => {
+      const active = document.activeElement
+      const lost = !active || active === document.body || !active.isConnected
+      if (lost && opener && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [open])
+  return headRef
+}
 
 /** 데이터 배지. 세 분류는 모양이 다르다(설계안 8-2): 꽉 찬 사각 / 테두리 사각 / 둥근 점선. */
 export function Badge({ cls, children }: { cls: DataClass; children?: ReactNode }) {

@@ -68,8 +68,15 @@ export interface CampaignState {
   compromiseAlloc: number[] | null
   /** 서막에서 의당→반포 첫 이동을 마쳤는가 */
   prologueDone: boolean
-  /** 3막에서 체험한 기준 시간들 */
+  /** 지금까지 체험한 기준 시간들(관찰 노트 「10분의 절벽」 판정) */
   triedThresholds: Threshold[]
+  /** 이번 3막에서 눌러 본 기준 시간들(10·20분을 모두 본 뒤 4막으로 간다, 설계안 v2.0 §2 3장) */
+  act3Tried: Threshold[]
+  /**
+   * 플레이어가 만들지 않은 배분을 조작 화면에 불러왔을 때 그 배분(4막 타협의 참고 배분 출발점, 4막 결과에서 연 실험실 등).
+   * 지도 배분이 이것과 같으면 배분 모양 관찰 노트를 열지 않는다(설계안 v2.0 「공주 관찰 노트」). 한 칸이라도 바꾸면 플레이어 배분이다.
+   */
+  referenceAlloc: number[] | null
   /** 1막·2막 확정 직후 짧은 성찰 오버레이(다음 미션 참고 배분은 절대 미리 띄우지 않음) */
   debrief: DebriefState | null
   history: HistoryEntry[]
@@ -105,8 +112,17 @@ export type CampaignAction =
   | { type: 'SET_ACT4_TAB'; tab: Act4Tab; fallbackAlloc?: readonly number[] }
   /** check: 15분 기준 세 목표를 모두 넘는가(엔진 판정). 리듀서는 15일 정수 배분인지도 함께 본다 */
   | { type: 'SAVE_COMPROMISE'; check: (alloc: readonly number[]) => boolean }
-  | { type: 'LOAD_COMPROMISE_BASE'; alloc: readonly number[] }
-  | { type: 'ENTER_ACT5'; initialAlloc?: readonly number[]; initialBudget?: number; initialT?: Threshold; compareCode?: CompareCodeState | null }
+  /** fromReference: 확정 기록이 아닌 참고 배분을 불러올 때 */
+  | { type: 'LOAD_COMPROMISE_BASE'; alloc: readonly number[]; fromReference?: boolean }
+  | {
+      type: 'ENTER_ACT5'
+      initialAlloc?: readonly number[]
+      initialBudget?: number
+      initialT?: Threshold
+      compareCode?: CompareCodeState | null
+      /** initialAlloc이 플레이어가 확정한 배분이 아니라 참고 배분일 때 */
+      fromReference?: boolean
+    }
   | { type: 'GO_TITLE'; current: readonly number[] }
   | { type: 'INC'; j: number; prologueUidang?: number; prologueBanpo?: number }
   | { type: 'DEC'; j: number }
@@ -138,6 +154,8 @@ export function initialCampaignState(current: readonly number[]): CampaignState 
     compromiseAlloc: null,
     prologueDone: false,
     triedThresholds: [15],
+    act3Tried: [15],
+    referenceAlloc: null,
     debrief: null,
     history: [],
     numericPreview: false,
@@ -192,6 +210,20 @@ export function isCompromiseShape(x: readonly number[]): boolean {
   return fillsBudget(x, 15) && x.every((v) => Number.isInteger(v))
 }
 
+function sameAlloc(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((v, j) => Math.abs(v - b[j]) < 1e-9)
+}
+
+/** 지금 지도의 배분이 플레이어가 만들지 않은 참고 배분 그대로인가(관찰 노트의 배분 조건에서 빼는 경우) */
+export function showingReferenceAlloc(s: Pick<CampaignState, 'alloc' | 'referenceAlloc'>): boolean {
+  return s.referenceAlloc !== null && sameAlloc(s.alloc, s.referenceAlloc)
+}
+
+/** 3막에서 10분과 20분을 모두 눌러 보았는가(4막으로 가는 조건) */
+export function act3Ready(s: Pick<CampaignState, 'act3Tried'>): boolean {
+  return s.act3Tried.includes(10) && s.act3Tried.includes(20)
+}
+
 function fitsAct2(x: readonly number[] | null | undefined): x is readonly number[] {
   return !!x && total(x) <= 15 + EPS_DAYS
 }
@@ -227,6 +259,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget: 10,
         T: 15,
         alloc: [...a.current],
+        referenceAlloc: null,
         debrief: null,
         overlapFocus: null,
       }
@@ -255,6 +288,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget: 10,
         T: 15,
         alloc: [...a.current],
+        referenceAlloc: null,
         prologueDone: false,
         debrief: null,
         history: [],
@@ -274,6 +308,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget: 10,
         T: 15,
         alloc: base,
+        referenceAlloc: null,
         debrief: null,
         history: [],
       }
@@ -310,6 +345,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget: 15,
         T: 15,
         alloc: nextAlloc,
+        referenceAlloc: null,
         debrief: null,
         history: [],
       }
@@ -349,7 +385,9 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget,
         T: 15,
         alloc,
+        referenceAlloc: null,
         triedThresholds: addTried(s.triedThresholds, 15),
+        act3Tried: [15],
         debrief: null,
         history: [],
       }
@@ -367,6 +405,8 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         act3Source: a.source,
         budget: a.source === 'current' ? 10 : 15,
         alloc,
+        // 아직 확정하지 않은 갈래는 참고 배분을 보여 준다(여기서 상단 막대로 실험실에 가도 플레이어 배분으로 세지 않는다)
+        referenceAlloc: a.source !== 'current' && !s.results[a.source] ? [...alloc] : null,
         history: [],
       }
     }
@@ -378,22 +418,19 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         act4Tab: a.tab ?? 'board',
         budget: 15,
         T: 15,
+        referenceAlloc: null,
         debrief: null,
         overlapFocus: null,
       }
 
     case 'SET_ACT4_TAB': {
       let alloc = s.alloc
+      let referenceAlloc = s.referenceAlloc
       if (a.tab === 'compromise') {
-        alloc = s.compromiseAlloc
-          ? [...s.compromiseAlloc]
-          : s.results.m2
-            ? [...s.results.m2.alloc]
-            : s.results.m1
-              ? [...s.results.m1.alloc]
-              : a.fallbackAlloc
-                ? [...a.fallbackAlloc]
-                : [...s.alloc]
+        // 출발 배분: 찾은 타협 → 확정한 2-2 → 확정한 2-1 → (확정 기록이 없으면) 참고 배분
+        const own = s.compromiseAlloc ?? s.results.m2?.alloc ?? s.results.m1?.alloc ?? null
+        alloc = own ? [...own] : a.fallbackAlloc ? [...a.fallbackAlloc] : [...s.alloc]
+        referenceAlloc = !own && a.fallbackAlloc ? [...a.fallbackAlloc] : null
       }
       return {
         ...s,
@@ -401,6 +438,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget: 15,
         T: 15,
         alloc,
+        referenceAlloc,
         history: a.tab === 'compromise' ? [] : s.history,
         overlapFocus: a.tab === 'overlap' ? s.overlapFocus : null,
       }
@@ -411,7 +449,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
       return { ...s, compromiseAlloc: [...s.alloc] }
 
     case 'LOAD_COMPROMISE_BASE':
-      return { ...s, alloc: [...a.alloc], budget: 15, T: 15, history: [] }
+      return { ...s, alloc: [...a.alloc], referenceAlloc: a.fromReference ? [...a.alloc] : null, budget: 15, T: 15, history: [] }
 
     case 'ENTER_ACT5': {
       const alloc = a.initialAlloc ? [...a.initialAlloc] : total(s.alloc) > 0 ? [...s.alloc] : new Array(10).fill(0)
@@ -423,6 +461,8 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         budget,
         T,
         alloc,
+        // 배분을 새로 넘겨받지 않으면(상단 막대 이동) 지금 지도의 참고 배분 표시도 그대로 이어 간다
+        referenceAlloc: a.initialAlloc ? (a.fromReference ? [...a.initialAlloc] : null) : s.referenceAlloc,
         compareCode: a.compareCode !== undefined ? a.compareCode : s.compareCode,
         debrief: null,
         overlapFocus: null,
@@ -513,6 +553,7 @@ export function campaignReducer(s: CampaignState, a: CampaignAction): CampaignSt
         ...s,
         T: a.T,
         triedThresholds: addTried(s.triedThresholds, a.T),
+        act3Tried: s.screen === 'act3' ? addTried(s.act3Tried, a.T) : s.act3Tried,
       }
 
     case 'SET_BUDGET': {

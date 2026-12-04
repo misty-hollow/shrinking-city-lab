@@ -14,7 +14,7 @@ import { unreachableVillages } from '../engine/compare'
 import { checkCompromise15 } from '../engine/compromise'
 import { buildModel, computeKpis, nearestFacility } from '../engine/kpi'
 import { planMove } from '../stage/lightPlan'
-import { campaignReducer, initialCampaignState } from './campaign'
+import { act3Ready, campaignReducer, initialCampaignState, showingReferenceAlloc } from './campaign'
 import { DISCOVERY_IDS, type DiscoveryId, evaluateDiscoveries } from './discoveries'
 import { makeEvaluate } from './results'
 import { decodeShareCode, encodeShareCode } from './shareCode'
@@ -401,5 +401,80 @@ describe('v2 field notes ignore layouts the player only looked at', () => {
     expect(found).not.toContain('neighbor_spillover')
     expect(found).not.toContain('compromise_03')
     expect(found).not.toContain('banpo_island')
+  })
+})
+
+describe('v2 review fixes (2026-12-04): reference layouts and the Act 3 gate', () => {
+  const cur = scenario.current_allocation
+  const refM2 = landscape.missions.m2.reference.x
+
+  it('marks the Act 4 compromise start as a reference layout when nothing was confirmed, until the player changes it', () => {
+    let s = initialCampaignState(cur)
+    s = campaignReducer(s, { type: 'ENTER_ACT4' })
+    s = campaignReducer(s, { type: 'SET_ACT4_TAB', tab: 'compromise', fallbackAlloc: refM2 })
+    expect(s.alloc).toEqual(refM2)
+    expect(showingReferenceAlloc(s)).toBe(true)
+    // 한 칸이라도 옮기면 플레이어 배분, 되돌리면 다시 참고 배분 그대로
+    const from = s.alloc.findIndex((v) => v > 0)
+    const to = s.alloc.findIndex((v, j) => j !== from && v < 5)
+    s = campaignReducer(s, { type: 'MOVE', fromJ: from, toJ: to })
+    expect(showingReferenceAlloc(s)).toBe(false)
+    s = campaignReducer(s, { type: 'UNDO' })
+    expect(showingReferenceAlloc(s)).toBe(true)
+  })
+
+  it('treats a confirmed 2-2 layout as player-made in the compromise tab', () => {
+    let s = initialCampaignState(cur)
+    s = campaignReducer(s, { type: 'ENTER_ACT2', mission: 'm2', carryFrom: refM2 })
+    s = campaignReducer(s, { type: 'CONFIRM_ACT2', evaluate })
+    s = campaignReducer(s, { type: 'ENTER_ACT4' })
+    s = campaignReducer(s, { type: 'SET_ACT4_TAB', tab: 'compromise', fallbackAlloc: refM2 })
+    expect(s.alloc).toEqual(refM2)
+    expect(showingReferenceAlloc(s)).toBe(false)
+  })
+
+  it('keeps the reference mark when the lab opens on a reference layout, and drops it for a played one', () => {
+    let s = initialCampaignState(cur)
+    s = campaignReducer(s, { type: 'ENTER_ACT5', initialAlloc: refM2, initialBudget: 15, initialT: 15, fromReference: true })
+    expect(showingReferenceAlloc(s)).toBe(true)
+    s = campaignReducer(s, { type: 'SET_BUDGET', budget: 16 })
+    expect(showingReferenceAlloc(s)).toBe(true)
+    s = campaignReducer(s, { type: 'INC', j: 0 })
+    expect(showingReferenceAlloc(s)).toBe(false)
+    s = campaignReducer(s, { type: 'ENTER_ACT5', initialAlloc: refM2, initialBudget: 15, initialT: 15, fromReference: false })
+    expect(showingReferenceAlloc(s)).toBe(false)
+    s = campaignReducer(s, { type: 'LOAD_COMPROMISE_BASE', alloc: refM2, fromReference: true })
+    expect(showingReferenceAlloc(s)).toBe(true)
+  })
+
+  it('opens Act 4 from Act 3 only after both 10 and 20 minutes were tried in this Act 3 visit', () => {
+    let s = initialCampaignState(cur)
+    // 실험실에서 10·20분을 먼저 눌러 봐도 3막 조건은 새로 센다
+    s = campaignReducer(s, { type: 'ENTER_ACT5' })
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 10 })
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 20 })
+    s = campaignReducer(s, { type: 'ENTER_ACT3', current: cur, referenceM2: refM2 })
+    expect(act3Ready(s)).toBe(false)
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 10 })
+    expect(act3Ready(s)).toBe(false)
+    s = campaignReducer(s, { type: 'SET_THRESHOLD', T: 20 })
+    expect(act3Ready(s)).toBe(true)
+    // 관찰 노트용 전체 기록은 그대로 쌓인다
+    expect(s.triedThresholds).toEqual(expect.arrayContaining([10, 15, 20]))
+  })
+
+  it('marks an un-confirmed Act 3 branch as a reference layout that stays marked on a top-bar jump to the lab', () => {
+    let s = initialCampaignState(cur)
+    s = campaignReducer(s, { type: 'ENTER_ACT3', current: cur, referenceM2: refM2 })
+    s = campaignReducer(s, {
+      type: 'SET_ACT3_SOURCE',
+      source: 'm1',
+      current: cur,
+      references: { m1: landscape.missions.m1.reference.x, m2: refM2, m3: landscape.missions.m3.reference.x },
+    })
+    expect(showingReferenceAlloc(s)).toBe(true)
+    s = campaignReducer(s, { type: 'ENTER_ACT5' })
+    expect(s.alloc).toEqual(landscape.missions.m1.reference.x)
+    expect(showingReferenceAlloc(s)).toBe(true)
   })
 })
